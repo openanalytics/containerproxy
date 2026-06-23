@@ -20,7 +20,6 @@
  */
 package eu.openanalytics.containerproxy.test.helpers;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStatus;
 import eu.openanalytics.containerproxy.util.Retrying;
 import jakarta.json.Json;

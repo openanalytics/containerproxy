@@ -21,12 +21,9 @@
 package eu.openanalytics.containerproxy.api.dto;
 
 import com.fasterxml.jackson.annotation.JsonView;
-import eu.openanalytics.containerproxy.api.ApiSecurityService;
 import eu.openanalytics.containerproxy.model.Views;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 
 public class ApiResponse<T> {
 

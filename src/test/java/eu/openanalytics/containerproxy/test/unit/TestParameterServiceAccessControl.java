@@ -20,7 +20,6 @@
  */
 package eu.openanalytics.containerproxy.test.unit;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.openanalytics.containerproxy.ContainerProxyApplication;
 import eu.openanalytics.containerproxy.auth.IAuthenticationBackend;
 import eu.openanalytics.containerproxy.model.runtime.AllowedParametersForUser;
@@ -44,8 +43,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
-import javax.annotation.PostConstruct;
-import javax.inject.Inject;
+import jakarta.annotation.PostConstruct;
+import jakarta.inject.Inject;
+import tools.jackson.databind.ObjectMapper;
+
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;

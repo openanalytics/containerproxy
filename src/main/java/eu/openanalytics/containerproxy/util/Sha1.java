@@ -20,12 +20,11 @@
  */
 package eu.openanalytics.containerproxy.util;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.MapperFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.google.common.base.Charsets;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.math.BigInteger;
 import java.security.MessageDigest;
@@ -45,16 +44,12 @@ public class Sha1 {
     }
 
     public static String hash(Object value) {
-        try {
-            ObjectMapper objectMapper = YAMLMapper.builder()
-                .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
-                .configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
-                .build();
-            String canonicalConfig = objectMapper.writeValueAsString(value);
-            return Sha1.hash(canonicalConfig);
-        } catch (JsonProcessingException ex) {
-            throw new RuntimeException(ex);
-        }
+        ObjectMapper objectMapper = YAMLMapper.builder()
+            .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
+            .configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
+            .build();
+        String canonicalConfig = objectMapper.writeValueAsString(value);
+        return Sha1.hash(canonicalConfig);
     }
 
 }

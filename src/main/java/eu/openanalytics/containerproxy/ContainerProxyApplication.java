@@ -20,7 +20,7 @@
  */
 package eu.openanalytics.containerproxy;
 
-import com.fasterxml.jackson.datatype.jsonp.JSONPModule;
+import com.redhat.integration.undertow.servlet.UndertowServletWebServerFactory;
 import eu.openanalytics.containerproxy.backend.dispatcher.proxysharing.ProxySharingDispatcher;
 import eu.openanalytics.containerproxy.model.spec.ProxySpec;
 import eu.openanalytics.containerproxy.service.heartbeat.ActiveProxiesService;
@@ -34,6 +34,8 @@ import io.undertow.UndertowOptions;
 import io.undertow.server.handlers.SameSiteCookieHandler;
 import io.undertow.servlet.api.ServletSessionConfig;
 import io.undertow.servlet.api.SessionManagerFactory;
+import jakarta.annotation.PostConstruct;
+import jakarta.inject.Inject;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -44,11 +46,9 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.ldap.LdapAutoConfiguration;
-import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
-import org.springframework.boot.web.embedded.undertow.UndertowServletWebServerFactory;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.ldap.autoconfigure.LdapAutoConfiguration;
+import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -64,8 +64,6 @@ import org.springframework.session.security.SpringSessionBackedSessionRegistry;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.web.filter.FormContentFilter;
 
-import javax.annotation.PostConstruct;
-import javax.inject.Inject;
 import java.io.FileWriter;
 import java.io.PrintWriter;
 import java.net.InetAddress;
@@ -80,6 +78,9 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
+import tools.jackson.datatype.jsonp.JSONPModule;
+
 
 import static eu.openanalytics.containerproxy.api.ApiSecurityService.PROP_API_SECURITY_HIDE_SPEC_DETAILS;
 import static eu.openanalytics.containerproxy.service.AppRecoveryService.PROPERTY_RECOVER_RUNNING_PROXIES;
@@ -90,7 +91,7 @@ import static io.undertow.server.handlers.resource.ResourceManager.EMPTY_RESOURC
 
 @EnableScheduling
 @EnableAsync
-@SpringBootApplication(exclude = {UserDetailsServiceAutoConfiguration.class, DataSourceAutoConfiguration.class, RedisAutoConfiguration.class, LdapAutoConfiguration.class})
+@SpringBootApplication(exclude = {UserDetailsServiceAutoConfiguration.class, DataSourceAutoConfiguration.class, DataRedisAutoConfiguration.class, LdapAutoConfiguration.class})
 @ComponentScan("eu.openanalytics")
 public class ContainerProxyApplication {
     public static final String CONFIG_FILENAME = "application.yml";
@@ -152,8 +153,8 @@ public class ContainerProxyApplication {
         // use in-memory session storage by default. Can be overwritten in application.yml
         properties.put("spring.session.store-type", "none");
         // required for proper working of the SP_USER_INITIATED_LOGOUT session attribute in the UserService
-        properties.put("spring.session.redis.flush-mode", "IMMEDIATE");
-        properties.put("spring.session.redis.repository-type", "indexed");
+        properties.put("spring.session.data.redis.flush-mode", "IMMEDIATE");
+        properties.put("spring.session.data.redis.repository-type", "indexed");
 
         // disable multi-part handling by Spring. We don't need this anywhere in the application.
         // When enabled this will cause problems when proxying file-uploads to the shiny apps.

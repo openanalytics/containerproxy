@@ -27,7 +27,7 @@ import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.authentication.configuration.GlobalAuthenticationConfigurerAdapter;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 
 @Configuration
 public class AuthEventConfig {
@@ -42,9 +42,13 @@ public class AuthEventConfig {
     public GlobalAuthenticationConfigurerAdapter authenticationConfiguration() {
         return new GlobalAuthenticationConfigurerAdapter() {
             @Override
-            public void init(AuthenticationManagerBuilder amb) throws Exception {
-                amb.authenticationEventPublisher(eventPublisher);
-                auth.configureAuthenticationManagerBuilder(amb);
+            public void init(AuthenticationManagerBuilder amb) {
+                try {
+                    amb.authenticationEventPublisher(eventPublisher);
+                    auth.configureAuthenticationManagerBuilder(amb);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
             }
         };
     }

@@ -39,6 +39,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.Customizer;
@@ -67,12 +68,10 @@ import org.springframework.security.web.csrf.MissingCsrfTokenException;
 import org.springframework.security.web.header.Header;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.savedrequest.RequestCacheAwareFilter;
-import org.springframework.security.web.servlet.util.matcher.MvcRequestMatcher;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
-import org.springframework.web.servlet.handler.HandlerMappingIntrospector;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -109,8 +108,6 @@ public class WebSecurityConfig {
     @Autowired(required = false)
     private List<ICustomSecurityConfig> customConfigs;
     @Inject
-    private HandlerMappingIntrospector handlerMappingIntrospector;
-    @Inject
     @Lazy
     private SavedRequestAwareAuthenticationSuccessHandler successHandler;
 
@@ -133,10 +130,10 @@ public class WebSecurityConfig {
         http.addFilterAfter(new UserAgentFilter(), BasicAuthenticationFilter.class);
 
         // Perform CSRF check on the login form
-        http.csrf(csrf -> csrf.requireCsrfProtectionMatcher(new AntPathRequestMatcher("/login", "POST")));
+        http.csrf(csrf -> csrf.requireCsrfProtectionMatcher(PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/login")));
 
         http.exceptionHandling(exceptionHandling -> exceptionHandling.accessDeniedHandler(new AccessDeniedHandler() {
-            final AntPathRequestMatcher matcher = new AntPathRequestMatcher("/login", "POST");
+            final PathPatternRequestMatcher matcher = PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/login");
             final AccessDeniedHandler defaultAccessDeniedHandler = new AccessDeniedHandlerImpl();
 
             @Override
@@ -202,34 +199,34 @@ public class WebSecurityConfig {
 
         http.authorizeHttpRequests(authz -> authz
             .requestMatchers(
-                new MvcRequestMatcher(handlerMappingIntrospector, "/actuator/health"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/actuator/health/readiness"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/actuator/health/liveness"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/actuator/prometheus"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/actuator/recyclable")
+                PathPatternRequestMatcher.pathPattern( "/actuator/health"),
+                PathPatternRequestMatcher.pathPattern( "/actuator/health/readiness"),
+                PathPatternRequestMatcher.pathPattern( "/actuator/health/liveness"),
+                PathPatternRequestMatcher.pathPattern( "/actuator/prometheus"),
+                PathPatternRequestMatcher.pathPattern( "/actuator/recyclable")
             )
             .permitAll()
-            .requestMatchers(new MvcRequestMatcher(handlerMappingIntrospector, "/saml/metadata"))
+            .requestMatchers(PathPatternRequestMatcher.pathPattern( "/saml/metadata"))
             .permitAll()
             .requestMatchers(
-                new MvcRequestMatcher(handlerMappingIntrospector, "/login"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/signin/**"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/auth-error"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/error"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/app-access-denied"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/logout-success"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/favicon.ico"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/" + identifierService.instanceId + "/favicon"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/css/**"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/" + identifierService.instanceId + "/css/**"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/img/**"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/" + identifierService.instanceId + "/img/**"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/js/**"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/" + identifierService.instanceId + "/js/**"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/assets/**"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/" + identifierService.instanceId + "/assets/**"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/webjars/**"),
-                new MvcRequestMatcher(handlerMappingIntrospector, "/" + identifierService.instanceId + "/webjars/**")
+                PathPatternRequestMatcher.pathPattern( "/login"),
+                PathPatternRequestMatcher.pathPattern( "/signin/**"),
+                PathPatternRequestMatcher.pathPattern( "/auth-error"),
+                PathPatternRequestMatcher.pathPattern( "/error"),
+                PathPatternRequestMatcher.pathPattern( "/app-access-denied"),
+                PathPatternRequestMatcher.pathPattern( "/logout-success"),
+                PathPatternRequestMatcher.pathPattern( "/favicon.ico"),
+                PathPatternRequestMatcher.pathPattern( "/" + identifierService.instanceId + "/favicon"),
+                PathPatternRequestMatcher.pathPattern( "/css/**"),
+                PathPatternRequestMatcher.pathPattern( "/" + identifierService.instanceId + "/css/**"),
+                PathPatternRequestMatcher.pathPattern( "/img/**"),
+                PathPatternRequestMatcher.pathPattern( "/" + identifierService.instanceId + "/img/**"),
+                PathPatternRequestMatcher.pathPattern( "/js/**"),
+                PathPatternRequestMatcher.pathPattern( "/" + identifierService.instanceId + "/js/**"),
+                PathPatternRequestMatcher.pathPattern( "/assets/**"),
+                PathPatternRequestMatcher.pathPattern( "/" + identifierService.instanceId + "/assets/**"),
+                PathPatternRequestMatcher.pathPattern( "/webjars/**"),
+                PathPatternRequestMatcher.pathPattern( "/" + identifierService.instanceId + "/webjars/**")
             )
             .permitAll()
         );
@@ -247,7 +244,7 @@ public class WebSecurityConfig {
             http.logout(logout -> logout
                 .logoutUrl(auth.getLogoutURL())
                 // important: set the next option after logoutUrl because it would otherwise get overwritten
-                .logoutRequestMatcher(new AntPathRequestMatcher("/logout"))
+                .logoutRequestMatcher(PathPatternRequestMatcher.pathPattern("/logout"))
                 .addLogoutHandler(logoutHandler)
                 .logoutSuccessHandler(auth.getLogoutSuccessHandler()));
 

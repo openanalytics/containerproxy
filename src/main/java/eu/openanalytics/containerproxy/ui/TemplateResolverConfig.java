@@ -37,8 +37,8 @@ import org.springframework.web.servlet.resource.ResourceResolver;
 import org.springframework.web.servlet.resource.ResourceResolverChain;
 import org.thymeleaf.templateresolver.FileTemplateResolver;
 
-import javax.annotation.Nonnull;
-import javax.inject.Inject;
+import jakarta.annotation.Nonnull;
+import jakarta.inject.Inject;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
@@ -111,11 +111,6 @@ public class TemplateResolverConfig implements WebMvcConfigurer {
                 .allowCredentials(true)
                 .allowedOrigins(origins.toArray(new String[0]));
         }
-    }
-
-    @Override
-    public void configurePathMatch(PathMatchConfigurer configurer) {
-        configurer.setUseTrailingSlashMatch(true);
     }
 
     /**

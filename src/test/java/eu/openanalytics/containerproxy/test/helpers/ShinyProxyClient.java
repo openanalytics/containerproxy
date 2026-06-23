@@ -21,7 +21,6 @@
 package eu.openanalytics.containerproxy.test.helpers;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStatus;
 import eu.openanalytics.containerproxy.util.Retrying;
 import jakarta.json.Json;
@@ -36,6 +35,8 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -75,7 +76,7 @@ public class ShinyProxyClient {
                     objectMapper.writeValueAsString(new HashMap<String, Object>() {{
                         put("parameters", parameters);
                     }}), MediaType.get("application/json"));
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new TestHelperException("JSON error", e);
             }
         }
@@ -101,7 +102,7 @@ public class ShinyProxyClient {
             ObjectMapper objectMapper = new ObjectMapper();
             try {
                 body = RequestBody.create(objectMapper.writeValueAsString(Map.of("parameters", parameters)), MediaType.get("application/json"));
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new TestHelperException("JSON error", e);
             }
         }

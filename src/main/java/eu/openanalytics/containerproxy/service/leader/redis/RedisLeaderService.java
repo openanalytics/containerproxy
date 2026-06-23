@@ -29,8 +29,8 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.integration.leader.Candidate;
 import org.springframework.integration.leader.Context;
 
-import javax.annotation.Nonnull;
-import javax.inject.Inject;
+import jakarta.annotation.Nonnull;
+import jakarta.inject.Inject;
 import java.util.UUID;
 
 /**

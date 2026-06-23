@@ -28,10 +28,10 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.saml2.provider.service.authentication.DefaultSaml2AuthenticatedPrincipal;
-import org.springframework.security.saml2.provider.service.authentication.OpenSaml4AuthenticationProvider;
+import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
 import org.springframework.security.saml2.provider.service.authentication.Saml2Authentication;
 
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +44,7 @@ import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.P
 import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.PROP_NAME_ATTRIBUTE;
 import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.PROP_ROLES_ATTRIBUTE;
 
-public class ResponseAuthenticationConverter implements Converter<OpenSaml4AuthenticationProvider.ResponseToken, AbstractAuthenticationToken> {
+public class ResponseAuthenticationConverter implements Converter<OpenSaml5AuthenticationProvider.ResponseToken, AbstractAuthenticationToken> {
 
     private final Boolean logAttributes;
     private final Logger logger = LoggerFactory.getLogger(getClass());
@@ -58,8 +58,8 @@ public class ResponseAuthenticationConverter implements Converter<OpenSaml4Authe
     }
 
     @Override
-    public AbstractAuthenticationToken convert(@Nonnull OpenSaml4AuthenticationProvider.ResponseToken responseToken) {
-        Saml2Authentication authentication = OpenSaml4AuthenticationProvider
+    public AbstractAuthenticationToken convert(@Nonnull OpenSaml5AuthenticationProvider.ResponseToken responseToken) {
+        Saml2Authentication authentication = OpenSaml5AuthenticationProvider
             .createDefaultResponseAuthenticationConverter()
             .convert(responseToken);
 

@@ -40,7 +40,7 @@ import java.util.Optional;
 
 @Controller
 @RequestMapping("/error")
-public class ErrorController extends BaseController implements org.springframework.boot.web.servlet.error.ErrorController {
+public class ErrorController extends BaseController implements org.springframework.boot.webmvc.error.ErrorController {
 
     @RequestMapping(produces = "text/html")
     public String handleError(ModelMap map, HttpServletRequest request, HttpServletResponse response) {

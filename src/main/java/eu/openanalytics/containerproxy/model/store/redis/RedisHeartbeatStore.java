@@ -26,8 +26,8 @@ import eu.openanalytics.containerproxy.util.ICleanupStoppedProxies;
 import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 
-import javax.annotation.PostConstruct;
-import javax.inject.Inject;
+import jakarta.annotation.PostConstruct;
+import jakarta.inject.Inject;
 
 public class RedisHeartbeatStore implements IHeartbeatStore, ICleanupStoppedProxies {
 

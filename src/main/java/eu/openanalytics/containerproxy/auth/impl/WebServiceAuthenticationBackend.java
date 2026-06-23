@@ -20,9 +20,6 @@
  */
 package eu.openanalytics.containerproxy.auth.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.openanalytics.containerproxy.auth.IAuthenticationBackend;
 import eu.openanalytics.containerproxy.spec.expression.SpecExpressionContext;
 import eu.openanalytics.containerproxy.spec.expression.SpecExpressionResolver;
@@ -50,7 +47,11 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -160,7 +161,7 @@ public class WebServiceAuthenticationBackend implements IAuthenticationBackend {
                         authorities.add(new SimpleGrantedAuthority(mappedRole.toUpperCase()));
                     }
                 }
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 logger.warn("Invalid json response returned by web service, response is: " + body, e);
             }
             return new WebServiceUser(username, body, jsonResponse, authorities);

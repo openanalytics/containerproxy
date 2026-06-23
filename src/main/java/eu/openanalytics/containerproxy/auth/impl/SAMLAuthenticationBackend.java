@@ -30,28 +30,29 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.saml2.provider.service.authentication.OpenSaml4AuthenticationProvider;
+import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
 import org.springframework.security.saml2.provider.service.authentication.Saml2AuthenticatedPrincipal;
-import org.springframework.security.saml2.provider.service.metadata.OpenSamlMetadataResolver;
+import org.springframework.security.saml2.provider.service.metadata.OpenSaml5MetadataResolver;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
 import org.springframework.security.saml2.provider.service.web.authentication.Saml2WebSsoAuthenticationFilter;
 import org.springframework.security.saml2.provider.service.web.authentication.logout.Saml2LogoutRequestFilter;
 import org.springframework.security.saml2.provider.service.web.authentication.logout.Saml2LogoutRequestResolver;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.logout.LogoutFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.CorsFilter;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 
 import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.PROP_SAML_LOGOUT_METHOD;
 import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.PROP_SUCCESS_LOGOUT_URL;
@@ -70,7 +71,7 @@ public class SAMLAuthenticationBackend implements IAuthenticationBackend {
     private Environment environment;
 
     @Inject
-    private OpenSaml4AuthenticationProvider samlAuthenticationProvider;
+    private OpenSaml5AuthenticationProvider samlAuthenticationProvider;
 
     @Autowired
     private RelyingPartyRegistrationRepository relyingPartyRegistrationRepository;
@@ -107,7 +108,7 @@ public class SAMLAuthenticationBackend implements IAuthenticationBackend {
 
     @Override
     public void configureHttpSecurity(HttpSecurity http) throws Exception {
-        Saml2MetadataFilter metadataFilter = new Saml2MetadataFilter(relyingPartyRegistrationRepository.findByRegistrationId(REG_ID), new OpenSamlMetadataResolver());
+        Saml2MetadataFilter metadataFilter = new Saml2MetadataFilter(relyingPartyRegistrationRepository.findByRegistrationId(REG_ID), new OpenSaml5MetadataResolver());
 
         AuthenticationFailureHandler failureHandler = new AuthenticationFailureHandler();
 
@@ -129,7 +130,7 @@ public class SAMLAuthenticationBackend implements IAuthenticationBackend {
                         @Override
                         public <O extends LogoutFilter> O postProcess(O object) {
                             // override method from POST to GET
-                            RequestMatcher logout = new AntPathRequestMatcher(SAML_LOGOUT_SERVICE_LOCATION_PATH, "GET");
+                            RequestMatcher logout = PathPatternRequestMatcher.pathPattern(HttpMethod.GET, SAML_LOGOUT_SERVICE_LOCATION_PATH);
                             RequestMatcher samlRequestMatcher = new Saml2RequestMatcher();
                             object.setLogoutRequestMatcher(new AndRequestMatcher(logout, samlRequestMatcher));
                             return object;

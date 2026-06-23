@@ -22,7 +22,7 @@ package eu.openanalytics.containerproxy.service.leader.memory;
 
 import eu.openanalytics.containerproxy.service.leader.ILeaderService;
 
-import javax.annotation.PreDestroy;
+import jakarta.annotation.PreDestroy;
 
 public class MemoryLeaderService implements ILeaderService {
 

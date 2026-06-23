@@ -20,8 +20,8 @@
  */
 package eu.openanalytics.containerproxy.model.runtime.runtimevalues;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+
+import tools.jackson.databind.ObjectMapper;
 
 public class HttpHeadersKey extends RuntimeValueKey<HttpHeaders> {
 
@@ -43,19 +43,11 @@ public class HttpHeadersKey extends RuntimeValueKey<HttpHeaders> {
 
     @Override
     public HttpHeaders deserializeFromString(String value) {
-        try {
-            return objectMapper.readValue(value, HttpHeaders.class);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
-        }
+        return objectMapper.readValue(value, HttpHeaders.class);
     }
 
     @Override
     public String serializeToString(HttpHeaders value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
-        }
+        return objectMapper.writeValueAsString(value);
     }
 }

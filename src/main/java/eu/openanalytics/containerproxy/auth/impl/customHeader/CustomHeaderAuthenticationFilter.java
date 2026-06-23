@@ -36,13 +36,13 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -56,9 +56,9 @@ public class CustomHeaderAuthenticationFilter extends OncePerRequestFilter {
 
     // prevent re-login on logout-success page
     private static final RequestMatcher REQUEST_MATCHER = new NegatedRequestMatcher(new OrRequestMatcher(
-        new AntPathRequestMatcher("/logout-success"),
-        new AntPathRequestMatcher("/webjars/**"),
-        new AntPathRequestMatcher("/css/**"))
+        PathPatternRequestMatcher.pathPattern("/logout-success"),
+        PathPatternRequestMatcher.pathPattern("/webjars/**"),
+        PathPatternRequestMatcher.pathPattern("/css/**"))
     );
 
     private final String usernameHeaderName;

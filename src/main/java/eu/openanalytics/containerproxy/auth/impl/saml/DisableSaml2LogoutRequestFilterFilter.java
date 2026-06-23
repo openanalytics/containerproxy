@@ -27,7 +27,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.saml2.provider.service.web.authentication.logout.Saml2LogoutRequestFilter;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.GenericFilterBean;
@@ -43,8 +43,8 @@ import java.io.IOException;
 public class DisableSaml2LogoutRequestFilterFilter extends GenericFilterBean {
 
     private static final RequestMatcher REQUEST_MATCHER = new OrRequestMatcher(
-        new AntPathRequestMatcher("/logout/saml2/slo"),
-        new AntPathRequestMatcher("/logout/saml2/slo/*")
+        PathPatternRequestMatcher.pathPattern("/logout/saml2/slo"),
+        PathPatternRequestMatcher.pathPattern("/logout/saml2/slo/*")
     );
 
     @Override

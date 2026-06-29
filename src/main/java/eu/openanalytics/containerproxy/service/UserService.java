@@ -98,7 +98,11 @@ public class UserService {
         if (auth != null) {
             for (GrantedAuthority grantedAuth : auth.getAuthorities()) {
                 String authName = grantedAuth.getAuthority().toUpperCase();
-                if (authName.startsWith("ROLE_")) authName = authName.substring(5);
+                if (authName.startsWith("FACTOR_")) {
+                    continue;
+                } else if (authName.startsWith("ROLE_")) {
+                    authName = authName.substring(5);
+                }
                 groups.add(authName);
             }
         }

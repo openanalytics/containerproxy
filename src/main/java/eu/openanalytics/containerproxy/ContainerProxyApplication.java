@@ -20,7 +20,6 @@
  */
 package eu.openanalytics.containerproxy;
 
-import com.redhat.integration.undertow.servlet.UndertowServletWebServerFactory;
 import eu.openanalytics.containerproxy.backend.dispatcher.proxysharing.ProxySharingDispatcher;
 import eu.openanalytics.containerproxy.model.spec.ProxySpec;
 import eu.openanalytics.containerproxy.service.heartbeat.ActiveProxiesService;
@@ -34,6 +33,7 @@ import io.undertow.UndertowOptions;
 import io.undertow.server.handlers.SameSiteCookieHandler;
 import io.undertow.servlet.api.ServletSessionConfig;
 import io.undertow.servlet.api.SessionManagerFactory;
+import io.undertow.springboot.servlet.UndertowServletWebServerFactory;
 import jakarta.annotation.PostConstruct;
 import jakarta.inject.Inject;
 import org.apache.commons.lang3.exception.ExceptionUtils;

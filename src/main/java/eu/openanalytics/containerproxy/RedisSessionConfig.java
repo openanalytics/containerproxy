@@ -21,11 +21,11 @@
 package eu.openanalytics.containerproxy;
 
 import eu.openanalytics.containerproxy.service.IdentifierService;
-import org.springframework.boot.actuate.data.redis.RedisHealthIndicator;
-import org.springframework.boot.actuate.health.Health;
-import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
+import org.springframework.boot.data.redis.health.DataRedisHealthIndicator;
+import org.springframework.boot.health.contributor.Health;
+import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -44,7 +44,7 @@ import java.util.function.BiFunction;
 
 @Configuration
 @ConditionalOnProperty(name = "spring.session.store-type", havingValue = "redis")
-@Import(RedisAutoConfiguration.class)
+@Import({DataRedisAutoConfiguration.class})
 public class RedisSessionConfig {
 
     private final String redisNamespace;
@@ -76,13 +76,13 @@ public class RedisSessionConfig {
     public HealthIndicator redisSessionHealthIndicator(RedisConnectionFactory rdeRedisConnectionFactory) {
         if (Objects.equals(environment.getProperty("spring.session.store-type"), "redis")) {
             // if we are using redis for session -> use a proper health check for redis
-            return new RedisHealthIndicator(rdeRedisConnectionFactory);
+            return new DataRedisHealthIndicator(rdeRedisConnectionFactory);
         } else {
             // not using redis for session -> just pretend it's always online
             return new HealthIndicator() {
 
                 @Override
-                public Health getHealth(boolean includeDetails) {
+                public Health health(boolean includeDetails) {
                     return Health.up().build();
                 }
 

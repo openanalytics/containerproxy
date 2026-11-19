@@ -20,9 +20,8 @@
  */
 package eu.openanalytics.containerproxy.model.runtime.runtimevalues;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.openanalytics.containerproxy.model.runtime.PortMappings;
+import tools.jackson.databind.ObjectMapper;
 
 public class PortMappingsKey extends RuntimeValueKey<PortMappings> {
 
@@ -43,19 +42,11 @@ public class PortMappingsKey extends RuntimeValueKey<PortMappings> {
 
     @Override
     public PortMappings deserializeFromString(String value) {
-        try {
-            return objectMapper.readValue(value, PortMappings.class);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
-        }
+        return objectMapper.readValue(value, PortMappings.class);
     }
 
     @Override
     public String serializeToString(PortMappings value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
-        }
+        return objectMapper.writeValueAsString(value);
     }
 }

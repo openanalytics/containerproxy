@@ -37,14 +37,14 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.RefreshTokenOAuth2AuthorizedClientProvider;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import javax.annotation.Nonnull;
-import javax.annotation.PostConstruct;
-import javax.inject.Inject;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.PostConstruct;
+import jakarta.inject.Inject;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
@@ -68,12 +68,12 @@ import static eu.openanalytics.containerproxy.auth.impl.oidc.OpenIDConfiguration
  */
 public class OpenIdReAuthorizeFilter extends OncePerRequestFilter {
 
-    private static final RequestMatcher REFRESH_OPENID_MATCHER = new AntPathRequestMatcher("/refresh-openid");
+    private static final RequestMatcher REFRESH_OPENID_MATCHER = PathPatternRequestMatcher.pathPattern("/refresh-openid");
 
     private static final RequestMatcher REQUEST_MATCHER = new OrRequestMatcher(
-        new AntPathRequestMatcher("/app/**"),
-        new AntPathRequestMatcher("/app_i/**"),
-        new AntPathRequestMatcher("/"),
+        PathPatternRequestMatcher.pathPattern("/app/**"),
+        PathPatternRequestMatcher.pathPattern("/app_i/**"),
+        PathPatternRequestMatcher.pathPattern("/"),
         REFRESH_OPENID_MATCHER);
     private final Clock clock = Clock.systemUTC();
     // use clock skew of 40 seconds instead of 60 seconds. Otherwise, if the access token is valid for 1 minute, it would get refreshed at each request.

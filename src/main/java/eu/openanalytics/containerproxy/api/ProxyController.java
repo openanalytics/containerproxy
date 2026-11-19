@@ -21,8 +21,7 @@
 package eu.openanalytics.containerproxy.api;
 
 import com.fasterxml.jackson.annotation.JsonView;
- import eu.openanalytics.containerproxy.api.ApiSecurityService;
- import eu.openanalytics.containerproxy.api.dto.ApiResponse;
+import eu.openanalytics.containerproxy.api.dto.ApiResponse;
 import eu.openanalytics.containerproxy.api.dto.SwaggerDto;
 import eu.openanalytics.containerproxy.model.Views;
 import eu.openanalytics.containerproxy.model.runtime.Proxy;
@@ -39,14 +38,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.json.MappingJacksonValue;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -100,9 +98,9 @@ public class ProxyController extends BaseController {
             }),
     })
     @RequestMapping(value = "/api/proxyspec", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<MappingJacksonValue> listProxySpecs() {
+    public ResponseEntity<String> listProxySpecs() {
         List<ProxySpec> specs = proxyService.getUserSpecs();
-        return ApiResponse.success(apiSecurityService.protectSpecs(specs));
+        return ResponseEntity.ok(apiSecurityService.protectSpecs(specs));
     }
 
     @Operation(summary = "Get a configured proxy spec. A configuration property controls whether the full spec or a limited subset is returned.", tags = "ContainerProxy")
@@ -131,12 +129,12 @@ public class ProxyController extends BaseController {
             }),
     })
     @RequestMapping(value = "/api/proxyspec/{proxySpecId}", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<MappingJacksonValue> getProxySpec(@PathVariable String proxySpecId) {
+    public ResponseEntity<?> getProxySpec(@PathVariable String proxySpecId) {
         ProxySpec spec = proxyService.getUserSpec(proxySpecId);
         if (spec == null) {
-            return ResponseEntity.status(403).body(new MappingJacksonValue(new ApiResponse<>("fail", "forbidden")));
+            return ApiResponse.failForbidden();
         }
-        return ApiResponse.success(apiSecurityService.protectSpecs(spec));
+        return ResponseEntity.ok(apiSecurityService.protectSpecs(spec));
     }
 
     @Operation(summary = "Get active proxies of logged in user.", tags = "ContainerProxy")

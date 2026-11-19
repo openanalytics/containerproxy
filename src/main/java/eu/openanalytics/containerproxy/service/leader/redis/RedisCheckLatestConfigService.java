@@ -36,7 +36,7 @@ import org.springframework.integration.support.leader.LockRegistryLeaderInitiato
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 

@@ -50,8 +50,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import javax.annotation.PostConstruct;
-import javax.inject.Inject;
+import jakarta.annotation.PostConstruct;
+import jakarta.inject.Inject;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -98,7 +98,11 @@ public class UserService {
         if (auth != null) {
             for (GrantedAuthority grantedAuth : auth.getAuthorities()) {
                 String authName = grantedAuth.getAuthority().toUpperCase();
-                if (authName.startsWith("ROLE_")) authName = authName.substring(5);
+                if (authName.startsWith("FACTOR_")) {
+                    continue;
+                } else if (authName.startsWith("ROLE_")) {
+                    authName = authName.substring(5);
+                }
                 groups.add(authName);
             }
         }

@@ -20,10 +20,6 @@
  */
 package eu.openanalytics.containerproxy.backend.kubernetes;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import com.fasterxml.jackson.datatype.jsonp.JSONPModule;
 import eu.openanalytics.containerproxy.model.runtime.Proxy;
 import eu.openanalytics.containerproxy.service.StructuredLogger;
 import io.fabric8.kubernetes.api.model.Pod;
@@ -31,16 +27,20 @@ import jakarta.json.JsonPatch;
 import jakarta.json.JsonStructure;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.dataformat.yaml.YAMLMapper;
+import tools.jackson.datatype.jsonp.JSONPModule;
 
-import javax.annotation.PostConstruct;
-import javax.inject.Inject;
+import jakarta.annotation.PostConstruct;
+import jakarta.inject.Inject;
 
 @Component
 public class PodPatcher {
 
     public static final String DEBUG_PROPERTY = "proxy.kubernetes.debug-patches";
-    private final ObjectMapper mapper = new ObjectMapper();
-    private final ObjectMapper writer = new ObjectMapper(new YAMLFactory());
+    private final JsonMapper mapper = JsonMapper.builder().addModule(new JSONPModule()).build();
+    private final YAMLMapper writer = YAMLMapper.builder().addModule(new JSONPModule()).build();
     private final StructuredLogger log = StructuredLogger.create(getClass());
     @Inject
     private Environment environment;
@@ -48,8 +48,6 @@ public class PodPatcher {
 
     @PostConstruct
     public void init() {
-        mapper.registerModule(new JSONPModule());
-        writer.registerModule(new JSONPModule());
         loggingEnabled = environment.getProperty(DEBUG_PROPERTY, Boolean.class, false);
     }
 
@@ -74,7 +72,7 @@ public class PodPatcher {
      * Applies a JsonPatch to the given Pod. When proxy.kubernetes.debug-patches is
      * enabled the original and patched specification will be logged as YAML.
      */
-    public Pod patchWithDebug(Proxy proxy, Pod pod, JsonPatch patch) throws JsonProcessingException {
+    public Pod patchWithDebug(Proxy proxy, Pod pod, JsonPatch patch) throws JacksonException  {
         if (loggingEnabled) {
             log.info(proxy, "Original Pod: \n" + writer.writeValueAsString(pod));
         }

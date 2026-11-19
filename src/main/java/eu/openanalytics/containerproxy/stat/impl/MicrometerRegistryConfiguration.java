@@ -26,12 +26,12 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.common.lang.NonNull;
 import io.micrometer.common.lang.Nullable;
 import io.micrometer.prometheusmetrics.PrometheusNamingConvention;
-import org.springframework.boot.actuate.autoconfigure.metrics.MeterRegistryCustomizer;
+import org.springframework.boot.micrometer.metrics.autoconfigure.MeterRegistryCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 
 @Configuration(proxyBeanMethods = false)
 public class MicrometerRegistryConfiguration {

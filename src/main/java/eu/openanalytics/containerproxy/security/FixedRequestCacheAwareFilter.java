@@ -26,7 +26,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.web.savedrequest.RequestCacheAwareFilter;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
@@ -41,9 +41,9 @@ import java.io.IOException;
 public class FixedRequestCacheAwareFilter extends RequestCacheAwareFilter {
 
     private static final RequestMatcher REQUEST_MATCHER = new OrRequestMatcher(
-        new AntPathRequestMatcher("/app_proxy/**"),
-        new AntPathRequestMatcher("/app_direct/**"),
-        new AntPathRequestMatcher("/api/route/**")
+        PathPatternRequestMatcher.pathPattern("/app_proxy/**"),
+        PathPatternRequestMatcher.pathPattern("/app_direct/**"),
+        PathPatternRequestMatcher.pathPattern("/api/route/**")
     );
     private final RequestCacheAwareFilter delegate;
 

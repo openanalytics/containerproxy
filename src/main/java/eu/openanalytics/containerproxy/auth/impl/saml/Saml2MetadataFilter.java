@@ -28,11 +28,11 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.saml2.provider.service.metadata.Saml2MetadataResolver;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistration;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -50,7 +50,7 @@ public final class Saml2MetadataFilter extends OncePerRequestFilter {
     private final Saml2MetadataResolver saml2MetadataResolver;
     private final RelyingPartyRegistration relyingPartyRegistration;
 
-    private final RequestMatcher requestMatcher = new AntPathRequestMatcher(SAML_METADATA_PATH);
+    private final RequestMatcher requestMatcher = PathPatternRequestMatcher.pathPattern(SAML_METADATA_PATH);
 
     public Saml2MetadataFilter(RelyingPartyRegistration relyingPartyRegistrationResolver,
                                Saml2MetadataResolver saml2MetadataResolver) {

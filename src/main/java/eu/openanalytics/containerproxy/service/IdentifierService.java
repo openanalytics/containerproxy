@@ -21,8 +21,6 @@
 package eu.openanalytics.containerproxy.service;
 
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import eu.openanalytics.containerproxy.ContainerProxyApplication;
 import eu.openanalytics.containerproxy.util.Sha1;
 import org.apache.commons.lang3.StringUtils;
@@ -31,8 +29,10 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
-import javax.annotation.PostConstruct;
-import javax.inject.Inject;
+import jakarta.annotation.PostConstruct;
+import jakarta.inject.Inject;
+import tools.jackson.dataformat.yaml.YAMLMapper;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Paths;
@@ -117,7 +117,7 @@ public class IdentifierService {
          * dump it again into YAML. We also sort the keys of maps and properties so that
          * the order does not matter for the resulting hash.
          */
-        ObjectMapper objectMapper = new ObjectMapper(new YAMLFactory());
+        YAMLMapper objectMapper = new YAMLMapper();
 
         File file = getPathToConfigFile();
         if (file == null) {

@@ -20,9 +20,8 @@
  */
 package eu.openanalytics.containerproxy.model.runtime.runtimevalues;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.openanalytics.containerproxy.model.runtime.ParameterNames;
+import tools.jackson.databind.ObjectMapper;
 
 public class ParameterNamesKey extends RuntimeValueKey<ParameterNames> {
 
@@ -43,20 +42,12 @@ public class ParameterNamesKey extends RuntimeValueKey<ParameterNames> {
 
     @Override
     public ParameterNames deserializeFromString(String value) {
-        try {
-            return objectMapper.readValue(value, ParameterNames.class);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
-        }
+        return objectMapper.readValue(value, ParameterNames.class);
     }
 
     @Override
     public String serializeToString(ParameterNames value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
-        }
+        return objectMapper.writeValueAsString(value);
     }
 
 }

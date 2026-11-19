@@ -20,8 +20,6 @@
  */
 package eu.openanalytics.containerproxy;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import eu.openanalytics.containerproxy.backend.dispatcher.proxysharing.Seat;
 import eu.openanalytics.containerproxy.backend.dispatcher.proxysharing.store.DelegateProxy;
 import eu.openanalytics.containerproxy.event.BridgeableEvent;
@@ -40,7 +38,7 @@ import eu.openanalytics.containerproxy.service.leader.redis.RedisCheckLatestConf
 import eu.openanalytics.containerproxy.service.leader.redis.RedisLeaderService;
 import eu.openanalytics.containerproxy.service.portallocator.redis.RedisPortAllocator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -51,7 +49,7 @@ import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.data.redis.listener.adapter.MessageListenerAdapter;
 import org.springframework.data.redis.serializer.GenericToStringSerializer;
-import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 import org.springframework.integration.leader.event.DefaultLeaderEventPublisher;
 import org.springframework.integration.redis.util.RedisLockRegistry;
@@ -60,11 +58,13 @@ import org.springframework.integration.support.locks.LockRegistry;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
 @ConditionalOnProperty(name = "proxy.store-mode", havingValue = "Redis")
-@Import(RedisAutoConfiguration.class)
+@Import(DataRedisAutoConfiguration.class)
 public class RedisStoreConfiguration {
 
     @Inject
@@ -129,10 +129,8 @@ public class RedisStoreConfiguration {
         RedisTemplate<String, Proxy> template = new RedisTemplate<>();
         template.setConnectionFactory(connectionFactory);
 
-        ObjectMapper om = new ObjectMapper();
-        om.setConfig(om.getSerializationConfig().withView(Views.Internal.class));
-
-        Jackson2JsonRedisSerializer<Proxy> jackson2JsonRedisSerializer = new Jackson2JsonRedisSerializer<>(om, Proxy.class);
+        JsonMapper om = JsonMapper.builder().defaultSerializationView(Views.Internal.class).build();
+        JacksonJsonRedisSerializer<Proxy> jackson2JsonRedisSerializer = new JacksonJsonRedisSerializer<>(om, Proxy.class);
 
         template.setKeySerializer(new StringRedisSerializer());
         template.setHashKeySerializer(new StringRedisSerializer());
@@ -215,9 +213,8 @@ public class RedisStoreConfiguration {
         template.setConnectionFactory(connectionFactory);
 
         ObjectMapper om = new ObjectMapper();
-        om.registerModule(new JavaTimeModule());
 
-        Jackson2JsonRedisSerializer<V> jackson2JsonRedisSerializer = new Jackson2JsonRedisSerializer<>(om, clazz);
+        JacksonJsonRedisSerializer<V> jackson2JsonRedisSerializer = new JacksonJsonRedisSerializer<>(om, clazz);
         template.setKeySerializer(new StringRedisSerializer());
         template.setHashKeySerializer(new StringRedisSerializer());
         template.setValueSerializer(jackson2JsonRedisSerializer);

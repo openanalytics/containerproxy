@@ -20,7 +20,6 @@
  */
 package eu.openanalytics.containerproxy.spec.expression;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import eu.openanalytics.containerproxy.auth.impl.OpenIDAuthenticationBackend;
 import eu.openanalytics.containerproxy.auth.impl.WebServiceAuthenticationBackend;
 import eu.openanalytics.containerproxy.auth.impl.saml.ResponseAuthenticationConverter;
@@ -37,6 +36,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.ldap.userdetails.LdapUserDetails;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import tools.jackson.databind.JsonNode;
 
 import java.util.Arrays;
 import java.util.Collections;

@@ -21,9 +21,6 @@
 package eu.openanalytics.containerproxy.backend.kubernetes;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import com.fasterxml.jackson.datatype.jsonp.JSONPModule;
 import com.google.common.base.Splitter;
 import eu.openanalytics.containerproxy.ContainerFailedToStartException;
 import eu.openanalytics.containerproxy.backend.AbstractContainerBackend;
@@ -96,9 +93,14 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.yaml.YAMLMapper;
+import tools.jackson.datatype.jsonp.JSONPModule;
+import tools.jackson.dataformat.yaml.YAMLFactory;
 
-import javax.annotation.PostConstruct;
-import javax.inject.Inject;
+import jakarta.annotation.PostConstruct;
+import jakarta.inject.Inject;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -445,7 +447,7 @@ public class KubernetesBackend extends AbstractContainerBackend {
         }
     }
 
-    private Pod applyPodPatches(Authentication auth, ProxySpec proxySpec, KubernetesSpecExtension specExtension, Proxy proxy, Pod startupPod, Container container) throws JsonProcessingException {
+    private Pod applyPodPatches(Authentication auth, ProxySpec proxySpec, KubernetesSpecExtension specExtension, Proxy proxy, Pod startupPod, Container container) throws JacksonException {
         Pod patchedPod = podPatcher.patchWithDebug(proxy, startupPod, readPatchFromSpec(specExtension.kubernetesPodPatches));
 
         for (AuthorizedPodPatches authorizedPodPatches : specExtension.kubernetesAuthorizedPodPatches) {
@@ -548,14 +550,13 @@ public class KubernetesBackend extends AbstractContainerBackend {
         }
     }
 
-    private JsonPatch readPatchFromSpec(String patchAsString) throws JsonProcessingException {
+    private JsonPatch readPatchFromSpec(String patchAsString) throws JacksonException {
         if (patchAsString == null || StringUtils.isBlank(patchAsString)) {
             return null;
         }
 
-        ObjectMapper yamlReader = new ObjectMapper(new YAMLFactory());
-        yamlReader.registerModule(new JSONPModule());
-        return yamlReader.readValue(patchAsString, JsonPatch.class);
+        YAMLMapper yamlMapper = YAMLMapper.builder().addModule(new JSONPModule()).build();
+        return yamlMapper.readValue(patchAsString, JsonPatch.class);
     }
 
     /**
@@ -563,7 +564,7 @@ public class KubernetesBackend extends AbstractContainerBackend {
      *
      * The resource will only be created if it does not already exist.
      */
-    private void createAdditionalManifests(Authentication auth, ProxySpec proxySpec, Proxy proxy, KubernetesSpecExtension specExtension, String namespace, Container container) throws JsonProcessingException {
+    private void createAdditionalManifests(Authentication auth, ProxySpec proxySpec, Proxy proxy, KubernetesSpecExtension specExtension, String namespace, Container container) throws JacksonException, JsonProcessingException {
         for (GenericKubernetesResource fullObject : parseAdditionalManifests(proxy, namespace, specExtension.getKubernetesAdditionalManifests(), false)) {
             applyAdditionalManifest(proxy, fullObject);
         }
@@ -624,7 +625,7 @@ public class KubernetesBackend extends AbstractContainerBackend {
      * When the resource has no namespace definition, the provided namespace
      * parameter will be used.
      */
-    private List<GenericKubernetesResource> parseAdditionalManifests(Proxy proxy, String namespace, List<String> manifests, Boolean persistent) throws JsonProcessingException {
+    private List<GenericKubernetesResource> parseAdditionalManifests(Proxy proxy, String namespace, List<String> manifests, Boolean persistent) throws JacksonException, JsonProcessingException {
         ArrayList<GenericKubernetesResource> result = new ArrayList<>();
         for (String manifest : manifests) {
             GenericKubernetesResource object = Serialization.yamlMapper().readValue(manifest, GenericKubernetesResource.class);

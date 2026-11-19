@@ -24,7 +24,7 @@ import eu.openanalytics.containerproxy.auth.IAuthenticationBackend;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.security.core.Authentication;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 
 abstract public class AbstractSessionService implements ISessionService {
 

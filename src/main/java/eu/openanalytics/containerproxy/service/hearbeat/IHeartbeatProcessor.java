@@ -22,8 +22,8 @@ package eu.openanalytics.containerproxy.service.heartbeat;
 
 import eu.openanalytics.containerproxy.model.runtime.Proxy;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 /**
  * An interface for a class which can process heartbeats.

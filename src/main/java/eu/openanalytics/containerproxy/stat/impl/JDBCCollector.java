@@ -26,8 +26,8 @@ import org.springframework.context.ApplicationEvent;
 import org.springframework.core.env.Environment;
 import org.springframework.security.core.Authentication;
 
-import javax.annotation.PostConstruct;
-import javax.inject.Inject;
+import jakarta.annotation.PostConstruct;
+import jakarta.inject.Inject;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;

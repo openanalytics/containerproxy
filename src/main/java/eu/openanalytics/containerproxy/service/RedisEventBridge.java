@@ -20,8 +20,6 @@
  */
 package eu.openanalytics.containerproxy.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import eu.openanalytics.containerproxy.event.BridgeableEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,8 +29,7 @@ import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
-
-import java.io.IOException;
+import tools.jackson.databind.ObjectMapper;
 
 public class RedisEventBridge implements MessageListener {
 
@@ -42,7 +39,7 @@ public class RedisEventBridge implements MessageListener {
 
     private final ApplicationEventPublisher applicationEventPublisher;
 
-    private final ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     private final String source;
 
@@ -53,8 +50,6 @@ public class RedisEventBridge implements MessageListener {
         this.channelTopic = channelTopic;
         this.applicationEventPublisher = applicationEventPublisher;
         String instanceId = java.util.UUID.randomUUID().toString();
-        objectMapper = new ObjectMapper();
-        objectMapper.registerModule(new JavaTimeModule());
         this.source = "SHINYPROXY_REDIS_BRIDGE/" + instanceId;
     }
 
@@ -69,14 +64,10 @@ public class RedisEventBridge implements MessageListener {
     }
 
     public void onMessage(Message message, byte[] pattern) {
-        try {
-            BridgeableEvent incomingEvent = objectMapper.readValue(message.getBody(), BridgeableEvent.class);
+        BridgeableEvent incomingEvent = objectMapper.readValue(message.getBody(), BridgeableEvent.class);
 
-            if (!incomingEvent.getSource().equals(source)) {
-                applicationEventPublisher.publishEvent(incomingEvent.withSource(source));
-            }
-        } catch (IOException e) {
-            log.error("Error while receiving Redis message", e);
+        if (!incomingEvent.getSource().equals(source)) {
+            applicationEventPublisher.publishEvent(incomingEvent.withSource(source));
         }
     }
 

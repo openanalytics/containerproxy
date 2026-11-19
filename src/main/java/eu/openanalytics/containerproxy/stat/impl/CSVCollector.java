@@ -20,18 +20,18 @@
  */
 package eu.openanalytics.containerproxy.stat.impl;
 
-import com.fasterxml.jackson.databind.MappingIterator;
-import com.fasterxml.jackson.databind.SequenceWriter;
-import com.fasterxml.jackson.dataformat.csv.CsvGenerator;
-import com.fasterxml.jackson.dataformat.csv.CsvMapper;
-import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 import eu.openanalytics.containerproxy.stat.StatCollectorFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEvent;
 import org.springframework.security.core.Authentication;
+import tools.jackson.databind.MappingIterator;
+import tools.jackson.databind.SequenceWriter;
+import tools.jackson.dataformat.csv.CsvMapper;
+import tools.jackson.dataformat.csv.CsvSchema;
+import tools.jackson.dataformat.csv.CsvWriteFeature;
 
-import javax.annotation.PostConstruct;
+import jakarta.annotation.PostConstruct;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -59,9 +59,7 @@ public class CSVCollector extends AbstractDbCollector implements AutoCloseable {
 
     @PostConstruct
     public void init() throws IOException {
-        csvMapper = new CsvMapper();
-        csvMapper.enable(CsvGenerator.Feature.ALWAYS_QUOTE_STRINGS);
-        csvMapper.enable(CsvGenerator.Feature.ALWAYS_QUOTE_EMPTY_STRINGS);
+        csvMapper = CsvMapper.builder().enable(CsvWriteFeature.ALWAYS_QUOTE_STRINGS, CsvWriteFeature.ALWAYS_QUOTE_EMPTY_STRINGS).build();
         CsvSchema.Builder schemaBuilder = CsvSchema.builder();
         if (Files.exists(url) && Files.size(url) > 0) {
             CsvSchema csvSchema = csvMapper.typedSchemaFor(Map.class).withHeader();

@@ -20,6 +20,7 @@
  */
 package eu.openanalytics.containerproxy.auth.impl.saml;
 
+import jakarta.annotation.Nonnull;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,56 +29,96 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.saml2.provider.service.metadata.Saml2MetadataResolver;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistration;
+import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import jakarta.annotation.Nonnull;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
+import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.SAML_METADATA_MULTI_PATH;
 import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.SAML_METADATA_PATH;
 
 /**
- * Serves the SAML metadata on the fixed /saml/metadata path.
- * We cannot use the original filter because this requires to have the registrationId as part of the URL.
+ * Serves SAML Service Provider metadata at /saml/metadata (single-IdP / legacy mode)
+ * and /saml/metadata/{registrationId} (multi-IdP mode).
  */
 public final class Saml2MetadataFilter extends OncePerRequestFilter {
 
     public static final String DEFAULT_METADATA_FILE_NAME = "spring_saml_metadata.xml";
 
     private final Saml2MetadataResolver saml2MetadataResolver;
-    private final RelyingPartyRegistration relyingPartyRegistration;
+    private final RelyingPartyRegistrationRepository relyingPartyRegistrationRepository;
+    private final String defaultRegistrationId;
 
-    private final RequestMatcher requestMatcher = PathPatternRequestMatcher.pathPattern(SAML_METADATA_PATH);
+    private final RequestMatcher legacyRequestMatcher = PathPatternRequestMatcher.pathPattern(SAML_METADATA_PATH);
+    private final RequestMatcher multiRequestMatcher = PathPatternRequestMatcher.pathPattern(SAML_METADATA_MULTI_PATH);
 
-    public Saml2MetadataFilter(RelyingPartyRegistration relyingPartyRegistrationResolver,
+    public Saml2MetadataFilter(RelyingPartyRegistration relyingPartyRegistration,
                                Saml2MetadataResolver saml2MetadataResolver) {
-        this.relyingPartyRegistration = relyingPartyRegistrationResolver;
+        this.relyingPartyRegistrationRepository = id ->
+            relyingPartyRegistration != null && relyingPartyRegistration.getRegistrationId().equals(id)
+                ? relyingPartyRegistration
+                : null;
+        this.defaultRegistrationId = relyingPartyRegistration != null ? relyingPartyRegistration.getRegistrationId() : null;
+        this.saml2MetadataResolver = saml2MetadataResolver;
+    }
+
+    public Saml2MetadataFilter(RelyingPartyRegistrationRepository relyingPartyRegistrationRepository,
+                               String defaultRegistrationId,
+                               Saml2MetadataResolver saml2MetadataResolver) {
+        this.relyingPartyRegistrationRepository = relyingPartyRegistrationRepository;
+        this.defaultRegistrationId = defaultRegistrationId;
         this.saml2MetadataResolver = saml2MetadataResolver;
     }
 
     @Override
     protected void doFilterInternal(@Nonnull HttpServletRequest request, @Nonnull HttpServletResponse response, @Nonnull FilterChain chain)
         throws ServletException, IOException {
-        RequestMatcher.MatchResult matcher = this.requestMatcher.matcher(request);
-        if (!matcher.isMatch()) {
-            chain.doFilter(request, response);
+
+        RequestMatcher.MatchResult multiMatch = this.multiRequestMatcher.matcher(request);
+        if (multiMatch.isMatch()) {
+            String registrationId = multiMatch.getVariables().get("registrationId");
+            RelyingPartyRegistration registration = this.relyingPartyRegistrationRepository.findByRegistrationId(registrationId);
+            if (registration == null) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Unknown SAML registrationId: " + registrationId);
+                return;
+            }
+            String metadata = this.saml2MetadataResolver.resolve(registration);
+            String fileName = String.format("spring_saml_metadata_%s.xml", registrationId);
+            writeMetadataToResponse(response, metadata, fileName);
             return;
         }
-        String metadata = this.saml2MetadataResolver.resolve(relyingPartyRegistration);
-        writeMetadataToResponse(response, metadata);
+
+        RequestMatcher.MatchResult legacyMatch = this.legacyRequestMatcher.matcher(request);
+        if (legacyMatch.isMatch()) {
+            RelyingPartyRegistration registration = this.defaultRegistrationId != null
+                ? this.relyingPartyRegistrationRepository.findByRegistrationId(this.defaultRegistrationId)
+                : null;
+            if (registration == null) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Multiple SAML providers configured; use /saml/metadata/{registrationId}");
+                return;
+            }
+            String metadata = this.saml2MetadataResolver.resolve(registration);
+            writeMetadataToResponse(response, metadata, DEFAULT_METADATA_FILE_NAME);
+            return;
+        }
+
+        chain.doFilter(request, response);
     }
 
-    private void writeMetadataToResponse(HttpServletResponse response, String metadata)
+    private void writeMetadataToResponse(HttpServletResponse response, String metadata, String fileName)
         throws IOException {
         response.setContentType(MediaType.APPLICATION_XML_VALUE);
-        String encodedFileName = URLEncoder.encode(DEFAULT_METADATA_FILE_NAME, StandardCharsets.UTF_8);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        String encodedFileName = URLEncoder.encode(fileName, StandardCharsets.UTF_8);
         String format = "attachment; filename=\"%s\"; filename*=UTF-8''%s";
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, String.format(format, DEFAULT_METADATA_FILE_NAME, encodedFileName));
-        response.setContentLength(metadata.length());
-        response.getWriter().write(metadata);
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, String.format(format, fileName, encodedFileName));
+        byte[] bytes = metadata.getBytes(StandardCharsets.UTF_8);
+        response.setContentLength(bytes.length);
+        response.getOutputStream().write(bytes);
     }
 
 }

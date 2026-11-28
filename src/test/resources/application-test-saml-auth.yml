@@ -1,0 +1,12 @@
+spring:
+  session:
+    store-type: none
+  data:
+    redis:
+      repositories:
+        enabled: false
+proxy:
+  authentication: saml
+  specs:
+    - id: test_app
+      container-image: openanalytics/shinyproxy-demo

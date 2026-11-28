@@ -57,3 +57,11 @@
     border-top-left-radius: 0;
     border-top-right-radius: 0;
 }
+
+.form-signin .saml-provider-list {
+    margin-top: 15px;
+}
+
+.form-signin .saml-provider-btn {
+    margin-bottom: 10px;
+}

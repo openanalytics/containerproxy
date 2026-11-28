@@ -38,7 +38,20 @@
 
     <body>
         <div class="container">
-            <form class="form-signin" method="POST" th:action="@{/login}">
+            <div class="form-signin" th:if="${samlProviders != null and !#lists.isEmpty(samlProviders)}">
+                <h2 class="form-signin-heading">Please sign in:</h2>
+                <div class="alert alert-danger" th:if="${error}">
+                    <strong>Could not sign in!</strong><br/><span th:text="${error}"></span>.
+                </div>
+                <div class="saml-provider-list">
+                    <a class="btn btn-lg btn-primary btn-block saml-provider-btn"
+                       th:each="provider : ${samlProviders}"
+                       th:href="${provider.loginUrl}"
+                       th:text="${provider.displayName}">Sign in</a>
+                </div>
+            </div>
+            <form class="form-signin" method="POST" th:action="@{/login}"
+                  th:if="${samlProviders == null or #lists.isEmpty(samlProviders)}">
                 <h2 class="form-signin-heading">Please sign in:</h2>
                 <div class="alert alert-danger" th:if="${error}">
                     <strong>Could not sign in!</strong><br/><span th:text="${error}"></span>.

@@ -20,6 +20,7 @@
  */
 package eu.openanalytics.containerproxy.auth.impl.saml;
 
+import jakarta.annotation.Nonnull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.convert.converter.Converter;
@@ -31,30 +32,27 @@ import org.springframework.security.saml2.provider.service.authentication.Defaul
 import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
 import org.springframework.security.saml2.provider.service.authentication.Saml2Authentication;
 
-import jakarta.annotation.Nonnull;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
-import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.DEFAULT_NAME_ATTRIBUTE;
 import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.NAME_ATTRIBUTE_NAME_ID_VALUE;
-import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.PROP_LOG_ATTRIBUTES;
-import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.PROP_NAME_ATTRIBUTE;
-import static eu.openanalytics.containerproxy.auth.impl.saml.SAMLConfiguration.PROP_ROLES_ATTRIBUTE;
 
 public class ResponseAuthenticationConverter implements Converter<OpenSaml5AuthenticationProvider.ResponseToken, AbstractAuthenticationToken> {
 
-    private final Boolean logAttributes;
     private final Logger logger = LoggerFactory.getLogger(getClass());
-    private final String nameAttribute;
-    private final String rolesAttribute;
+    private final SamlProviderConfig.SamlProviderRegistry providerRegistry;
 
     public ResponseAuthenticationConverter(Environment environment) {
-        logAttributes = environment.getProperty(PROP_LOG_ATTRIBUTES, Boolean.class, false);
-        nameAttribute = environment.getProperty(PROP_NAME_ATTRIBUTE, DEFAULT_NAME_ATTRIBUTE);
-        rolesAttribute = environment.getProperty(PROP_ROLES_ATTRIBUTE);
+        this(SamlProviderConfig.SamlProviderRegistry.load(environment));
+    }
+
+    public ResponseAuthenticationConverter(SamlProviderConfig.SamlProviderRegistry providerRegistry) {
+        this.providerRegistry = providerRegistry;
     }
 
     @Override
@@ -68,13 +66,26 @@ public class ResponseAuthenticationConverter implements Converter<OpenSaml5Authe
         }
 
         DefaultSaml2AuthenticatedPrincipal principal = (DefaultSaml2AuthenticatedPrincipal) authentication.getPrincipal();
+        String registrationId = responseToken.getToken() != null
+            && responseToken.getToken().getRelyingPartyRegistration() != null
+            ? responseToken.getToken().getRelyingPartyRegistration().getRegistrationId()
+            : principal.getRelyingPartyRegistrationId();
+
+        SamlProviderConfig provider = providerRegistry.getProvider(registrationId);
+        if (provider == null) {
+            provider = providerRegistry.getDefaultProvider();
+        }
+        if (provider == null) {
+            throw new IllegalStateException(String.format("[SAML] No provider configuration found for registrationId '%s'", registrationId));
+        }
 
         String nameId = principal.getName();
 
-        if (logAttributes) {
-            logAttributes(principal);
+        if (provider.isLogAttributes()) {
+            logAttributes(principal, registrationId);
         }
 
+        String nameAttribute = provider.getNameAttribute();
         Optional<String> nameValue;
         if (nameAttribute.equalsIgnoreCase(NAME_ATTRIBUTE_NAME_ID_VALUE)) {
             nameValue = Optional.ofNullable(nameId);
@@ -86,37 +97,59 @@ public class ResponseAuthenticationConverter implements Converter<OpenSaml5Authe
             throw new UsernameNotFoundException(String.format("[SAML] User: \"%s\" => name attribute missing from SAML assertion", nameId));
         }
 
-        List<SimpleGrantedAuthority> grantedAuthorities = new ArrayList<>();
+        String finalUsername = provider.getUsernamePrefix() + nameValue.get();
+
+        Set<SimpleGrantedAuthority> grantedAuthorities = new LinkedHashSet<>();
+        String rolesAttribute = provider.getRolesAttribute();
         if (rolesAttribute != null && !rolesAttribute.trim().isEmpty()) {
             Optional<List<String>> rolesValue = getMultipleAttributeValues(principal, rolesAttribute);
             if (rolesValue.isEmpty()) {
-                logger.warn("[SAML] User: \"{}\" => roles attribute missing from SAML assertion", nameId);
+                logger.warn("[SAML] User: \"{}\" (idp=\"{}\") => roles attribute missing from SAML assertion", nameId, registrationId);
             } else {
-                grantedAuthorities = rolesValue.get().stream()
-                    .map(r -> {
-                        if (!r.startsWith("ROLE_")) {
-                            r = "ROLE_" + r;
-                        }
-                        return new SimpleGrantedAuthority(r);
-                    })
-                    .toList();
+                String rolesPrefix = provider.getRolesPrefix();
+                for (String role : rolesValue.get()) {
+                    grantedAuthorities.add(toGrantedAuthority(role, rolesPrefix));
+                }
             }
         }
 
-        if (logAttributes) {
-            logger.warn("[SAML] User: \"{}\" => has roles \"{}\"", nameId, grantedAuthorities);
+        for (String additionalRole : provider.getAdditionalRoles()) {
+            grantedAuthorities.add(toGrantedAuthority(additionalRole, ""));
         }
 
+        List<SimpleGrantedAuthority> authorityList = new ArrayList<>(grantedAuthorities);
+
+        if (provider.isLogAttributes()) {
+            logger.warn("[SAML] User: \"{}\" (idp=\"{}\") => has roles \"{}\"", nameId, registrationId, authorityList);
+        }
+
+        Saml2AuthenticatedPrincipal customPrincipal = new Saml2AuthenticatedPrincipal(
+            nameId,
+            finalUsername,
+            principal.getAttributes(),
+            principal.getSessionIndexes(),
+            registrationId != null ? registrationId : provider.getId()
+        );
+
         return new Saml2Authentication(
-            new Saml2AuthenticatedPrincipal(nameId, nameValue.get(), principal.getAttributes()),
+            customPrincipal,
             authentication.getSaml2Response(),
-            grantedAuthorities);
+            authorityList);
     }
 
-    private void logAttributes(DefaultSaml2AuthenticatedPrincipal principal) {
+    private SimpleGrantedAuthority toGrantedAuthority(String role, String rolesPrefix) {
+        String normalized = role.startsWith("ROLE_") ? role.substring("ROLE_".length()) : role;
+        if (rolesPrefix != null && !rolesPrefix.isEmpty()) {
+            normalized = rolesPrefix + normalized;
+        }
+        return new SimpleGrantedAuthority("ROLE_" + normalized);
+    }
+
+    private void logAttributes(DefaultSaml2AuthenticatedPrincipal principal, String registrationId) {
         for (Map.Entry<String, List<Object>> attribute : principal.getAttributes().entrySet()) {
-            logger.info(String.format("[SAML] User: \"%s\" => attribute => name=\"%s\" => value \"%s\"",
+            logger.info(String.format("[SAML] User: \"%s\" (idp=\"%s\") => attribute => name=\"%s\" => value \"%s\"",
                 principal.getName(),
+                registrationId,
                 attribute.getKey(),
                 attribute.getValue().stream().map(Object::toString).collect(Collectors.joining(", "))));
         }
@@ -150,11 +183,25 @@ public class ResponseAuthenticationConverter implements Converter<OpenSaml5Authe
 
     public static class Saml2AuthenticatedPrincipal extends DefaultSaml2AuthenticatedPrincipal {
 
+        private static final long serialVersionUID = 1L;
+
         private final String nameId;
 
         public Saml2AuthenticatedPrincipal(String nameId, String principalName, Map<String, List<Object>> attributes) {
             super(principalName, attributes);
             this.nameId = nameId;
+        }
+
+        public Saml2AuthenticatedPrincipal(String nameId,
+                                           String principalName,
+                                           Map<String, List<Object>> attributes,
+                                           List<String> sessionIndexes,
+                                           String relyingPartyRegistrationId) {
+            super(principalName, attributes, sessionIndexes != null ? sessionIndexes : List.of());
+            this.nameId = nameId;
+            if (relyingPartyRegistrationId != null) {
+                setRelyingPartyRegistrationId(relyingPartyRegistrationId);
+            }
         }
 
         public String getNameId() {

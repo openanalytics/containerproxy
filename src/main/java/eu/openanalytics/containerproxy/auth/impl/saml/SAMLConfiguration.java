@@ -20,15 +20,15 @@
  */
 package eu.openanalytics.containerproxy.auth.impl.saml;
 
-import org.opensaml.core.xml.XMLObject;
-import org.opensaml.core.xml.io.MarshallingException;
-import org.opensaml.saml.saml2.core.AuthnRequest;
-import org.opensaml.saml.saml2.core.impl.AuthnRequestMarshaller;
+import jakarta.inject.Inject;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
-import org.springframework.security.saml2.core.OpenSamlInitializationService;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.security.saml2.core.Saml2X509Credential;
 import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
 import org.springframework.security.saml2.provider.service.registration.InMemoryRelyingPartyRegistrationRepository;
@@ -36,17 +36,17 @@ import org.springframework.security.saml2.provider.service.registration.RelyingP
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrations;
 import org.springframework.security.saml2.provider.service.registration.Saml2MessageBinding;
+import org.springframework.security.saml2.provider.service.web.DefaultRelyingPartyRegistrationResolver;
+import org.springframework.security.saml2.provider.service.web.RelyingPartyRegistrationResolver;
 import org.springframework.security.saml2.provider.service.web.Saml2AuthenticationTokenConverter;
+import org.springframework.security.saml2.provider.service.web.authentication.OpenSaml5AuthenticationRequestResolver;
+import org.springframework.security.saml2.provider.service.web.authentication.Saml2AuthenticationRequestResolver;
 import org.springframework.security.saml2.provider.service.web.authentication.logout.OpenSaml5LogoutRequestResolver;
 import org.springframework.security.saml2.provider.service.web.authentication.logout.Saml2LogoutRequestResolver;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.PostConstruct;
-import jakarta.inject.Inject;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.security.GeneralSecurityException;
@@ -55,6 +55,8 @@ import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Configuration
 @ConditionalOnProperty(name = "proxy.authentication", havingValue = "saml")
@@ -76,131 +78,163 @@ public class SAMLConfiguration {
     public static final String PROP_METADATA_URL = "proxy.saml.idp-metadata-url";
     public static final String PROP_SUCCESS_LOGOUT_URL = "proxy.saml.logout-url";
     public static final String PROP_SAML_LOGOUT_METHOD = "proxy.saml.logout-method";
+    public static final String PROP_PROVIDERS = "proxy.saml.providers";
+    public static final String PROP_USERNAME_PREFIX = "proxy.saml.username-prefix";
+    public static final String PROP_ROLES_PREFIX = "proxy.saml.roles-prefix";
 
     public static final String REG_ID = "shinyproxy";
 
     public static final String SAML_SERVICE_LOCATION_PATH = "/saml/SSO";
+    public static final String SAML_SERVICE_LOCATION_MULTI_PATH = "/saml/SSO/{registrationId}";
     public static final String SAML_LOGOUT_SERVICE_LOCATION_PATH = "/saml/logout";
     public static final String SAML_LOGOUT_SERVICE_RESPONSE_LOCATION_PATH = "/saml/SingleLogout";
+    public static final String SAML_LOGOUT_SERVICE_RESPONSE_MULTI_PATH = "/saml/SingleLogout/{registrationId}";
     public static final String SAML_METADATA_PATH = "/saml/metadata";
+    public static final String SAML_METADATA_MULTI_PATH = "/saml/metadata/{registrationId}";
+
+    private final Logger logger = LogManager.getLogger(getClass());
 
     @Inject
     private Environment environment;
 
-    @PostConstruct
-    public void init() {
-        // configure ForceAuthn setting
-        boolean forceAuthn = environment.getProperty(PROP_FORCE_AUTHN, Boolean.class, false);
-        if (forceAuthn) {
-            OpenSamlInitializationService.requireInitialize(factory -> {
-                AuthnRequestMarshaller marshaller = new AuthnRequestMarshaller() {
+    @Inject
+    private ResourceLoader resourceLoader;
 
-                    @Nonnull
-                    @Override
-                    public Element marshall(XMLObject object, Element element) throws MarshallingException {
-                        configureAuthnRequest((AuthnRequest) object);
-                        return super.marshall(object, element);
-                    }
-
-                    @Nonnull
-                    @Override
-                    public Element marshall(XMLObject object, Document document) throws MarshallingException {
-                        configureAuthnRequest((AuthnRequest) object);
-                        return super.marshall(object, document);
-                    }
-
-                    private void configureAuthnRequest(AuthnRequest authnRequest) {
-                        authnRequest.setForceAuthn(true);
-                    }
-                };
-
-                factory.getMarshallerFactory().registerMarshaller(AuthnRequest.DEFAULT_ELEMENT_NAME, marshaller);
-            });
-        }
+    @Bean
+    public SamlProviderConfig.SamlProviderRegistry samlProviderRegistry() {
+        return SamlProviderConfig.SamlProviderRegistry.load(environment);
     }
 
     @Bean
-    public RelyingPartyRegistrationRepository relyingPartyRegistration() throws IOException, GeneralSecurityException {
-        String baseUrl = environment.getProperty(PROP_BASE_URL);
-        String metadataUrl = environment.getProperty(PROP_METADATA_URL);
-        String entityId = environment.getProperty(PROP_APP_ENTITY_ID);
+    public RelyingPartyRegistrationRepository relyingPartyRegistration(SamlProviderConfig.SamlProviderRegistry registry)
+        throws IOException, GeneralSecurityException {
 
-        if (baseUrl == null) {
-            throw new IllegalArgumentException("[SAML] Configuration error, missing property " + PROP_BASE_URL);
+        List<RelyingPartyRegistration> registrations = new ArrayList<>();
+        boolean multiIdpMode = registry.isMultiIdpMode();
+
+        for (SamlProviderConfig provider : registry.getProviders()) {
+            String acsPath = multiIdpMode
+                ? SAML_SERVICE_LOCATION_PATH + "/" + provider.getId()
+                : SAML_SERVICE_LOCATION_PATH;
+            String sloResponsePath = multiIdpMode
+                ? SAML_LOGOUT_SERVICE_RESPONSE_LOCATION_PATH + "/" + provider.getId()
+                : SAML_LOGOUT_SERVICE_RESPONSE_LOCATION_PATH;
+
+            RelyingPartyRegistration.Builder builder;
+            try {
+                builder = RelyingPartyRegistrations.fromMetadataLocation(provider.getIdpMetadataUrl());
+            } catch (Exception e) {
+                throw new IllegalStateException(
+                    String.format("[SAML] Failed to load IdP metadata for provider '%s' from '%s': %s",
+                        provider.getId(), provider.getIdpMetadataUrl(), e.getMessage()),
+                    e
+                );
+            }
+
+            builder
+                .assertionConsumerServiceLocation(buildUrl(provider.getAppBaseUrl(), acsPath))
+                .registrationId(provider.getId())
+                .entityId(provider.getAppEntityId())
+                .singleLogoutServiceBinding(Saml2MessageBinding.POST)
+                .singleLogoutServiceLocation(buildUrl(provider.getAppBaseUrl(), SAML_LOGOUT_SERVICE_LOCATION_PATH))
+                .singleLogoutServiceResponseLocation(buildUrl(provider.getAppBaseUrl(), sloResponsePath));
+
+            Saml2X509Credential signingCredential = getSigningCredential(provider);
+            if (signingCredential != null) {
+                builder.signingX509Credentials(c -> c.add(signingCredential));
+            }
+
+            registrations.add(builder.build());
+            logger.info("[SAML] Registered IdP provider '{}' (entityId='{}', acs='{}')",
+                provider.getId(), provider.getAppEntityId(), buildUrl(provider.getAppBaseUrl(), acsPath));
         }
 
-        if (metadataUrl == null) {
-            throw new IllegalArgumentException("[SAML] Configuration error, missing property " + PROP_METADATA_URL);
-        }
-
-        if (entityId == null) {
-            throw new IllegalArgumentException("[SAML] Configuration error, missing property " + PROP_APP_ENTITY_ID);
-        }
-
-        RelyingPartyRegistration.Builder registration = RelyingPartyRegistrations
-            .fromMetadataLocation(metadataUrl)
-            .assertionConsumerServiceLocation(ServletUriComponentsBuilder.fromUriString(baseUrl).path(SAML_SERVICE_LOCATION_PATH).toUriString())
-            .registrationId(REG_ID)
-            .entityId(entityId)
-            .singleLogoutServiceBinding(Saml2MessageBinding.POST)
-            .singleLogoutServiceLocation(ServletUriComponentsBuilder.fromUriString(baseUrl).path(SAML_LOGOUT_SERVICE_LOCATION_PATH).toUriString())
-            .singleLogoutServiceResponseLocation(ServletUriComponentsBuilder.fromUriString(baseUrl).path(SAML_LOGOUT_SERVICE_RESPONSE_LOCATION_PATH).toUriString());
-
-        Saml2X509Credential signingCredential = getSingingCredential();
-        if (signingCredential != null) {
-            registration.signingX509Credentials(c -> c.add(signingCredential));
-        }
-
-        return new InMemoryRelyingPartyRegistrationRepository(registration.build());
-    }
-
-    /**
-     * Saml2AuthenticationTokenConverter that always returns the ShinyProxy registration.
-     * This is required because the registrationId is not part of the URL.
-     */
-    @Bean
-    public Saml2AuthenticationTokenConverter saml2AuthenticationTokenConverter(RelyingPartyRegistrationRepository relyingPartyRegistrationRepository) {
-        return new Saml2AuthenticationTokenConverter(
-            (request, relyingPartyRegistrationId) -> relyingPartyRegistrationRepository.findByRegistrationId(REG_ID)
-        );
-    }
-
-    /**
-     * Saml2LogoutRequestResolver that always returns the ShinyProxy registration.
-     * This is required because the registrationId is not part of the URL.
-     */
-    @Bean
-    public Saml2LogoutRequestResolver saml2LogoutRequestResolver(RelyingPartyRegistrationRepository relyingPartyRegistrationRepository) {
-        return new OpenSaml5LogoutRequestResolver(
-            (request, relyingPartyRegistrationId) -> relyingPartyRegistrationRepository.findByRegistrationId(REG_ID)
-        );
+        return new InMemoryRelyingPartyRegistrationRepository(registrations);
     }
 
     @Bean
-    public OpenSaml5AuthenticationProvider openSamlAuthenticationProvider() {
+    public RelyingPartyRegistrationResolver relyingPartyRegistrationResolver(
+        RelyingPartyRegistrationRepository relyingPartyRegistrationRepository,
+        SamlProviderConfig.SamlProviderRegistry registry) {
+        if (!registry.isMultiIdpMode()) {
+            // In legacy single-IdP mode the registrationId is not part of the URL.
+            return (request, relyingPartyRegistrationId) -> relyingPartyRegistrationRepository.findByRegistrationId(REG_ID);
+        }
+        return new DefaultRelyingPartyRegistrationResolver(relyingPartyRegistrationRepository);
+    }
+
+    @Bean
+    public Saml2AuthenticationRequestResolver saml2AuthenticationRequestResolver(
+        RelyingPartyRegistrationResolver relyingPartyRegistrationResolver,
+        SamlProviderConfig.SamlProviderRegistry registry) {
+        OpenSaml5AuthenticationRequestResolver resolver = new OpenSaml5AuthenticationRequestResolver(relyingPartyRegistrationResolver);
+        resolver.setAuthnRequestCustomizer(context -> {
+            String regId = context.getRelyingPartyRegistration().getRegistrationId();
+            SamlProviderConfig provider = registry.getProvider(regId);
+            if (provider != null && provider.isForceAuthn()) {
+                context.getAuthnRequest().setForceAuthn(true);
+            }
+        });
+        return resolver;
+    }
+
+    @Bean
+    public Saml2AuthenticationTokenConverter saml2AuthenticationTokenConverter(
+        RelyingPartyRegistrationResolver relyingPartyRegistrationResolver) {
+        return new Saml2AuthenticationTokenConverter(relyingPartyRegistrationResolver);
+    }
+
+    @Bean
+    public Saml2LogoutRequestResolver saml2LogoutRequestResolver(
+        RelyingPartyRegistrationResolver relyingPartyRegistrationResolver) {
+        return new OpenSaml5LogoutRequestResolver(relyingPartyRegistrationResolver);
+    }
+
+    @Bean
+    public OpenSaml5AuthenticationProvider openSamlAuthenticationProvider(SamlProviderConfig.SamlProviderRegistry registry) {
         OpenSaml5AuthenticationProvider authenticationProvider = new OpenSaml5AuthenticationProvider();
-        authenticationProvider.setResponseAuthenticationConverter(new ResponseAuthenticationConverter(environment));
+        authenticationProvider.setResponseAuthenticationConverter(new ResponseAuthenticationConverter(registry));
         return authenticationProvider;
     }
 
-    private Saml2X509Credential getSingingCredential() throws GeneralSecurityException, IOException {
-        String certName = environment.getProperty(PROP_ENCRYPTION_CERT_NAME);
-        String certPW = environment.getProperty(PROP_ENCRYPTION_CERT_PASSWORD);
-        String keyStorePath = environment.getProperty(PROP_KEYSTORE);
+    private String buildUrl(String baseUrl, String path) {
+        return ServletUriComponentsBuilder.fromUriString(baseUrl).path(path).toUriString();
+    }
+
+    private Saml2X509Credential getSigningCredential(SamlProviderConfig provider) throws GeneralSecurityException, IOException {
+        String certName = provider.getEncryptionCertName();
+        String certPW = provider.getEncryptionCertPassword();
+        String keyStorePath = provider.getKeystore();
 
         if (certName == null || certPW == null || keyStorePath == null) {
             return null;
         }
 
-        String keystorePW = environment.getProperty(PROP_ENCRYPTION_KEYSTORE_PASSWORD, certPW);
+        String keystorePW = provider.getKeystorePassword() != null ? provider.getKeystorePassword() : certPW;
 
         KeyStore ks = KeyStore.getInstance("pkcs12");
-        ks.load(Files.newInputStream(Paths.get(keyStorePath)), keystorePW.toCharArray());
+        try (InputStream is = openKeystoreStream(keyStorePath)) {
+            ks.load(is, keystorePW.toCharArray());
+        }
 
         Key key = ks.getKey(certName, certPW.toCharArray());
         Certificate certificate = ks.getCertificate(certName);
+        if (key == null || certificate == null) {
+            throw new IllegalArgumentException(
+                String.format("[SAML] Key or certificate alias '%s' not found in keystore '%s' for provider '%s'",
+                    certName, keyStorePath, provider.getId())
+            );
+        }
 
         return Saml2X509Credential.signing((PrivateKey) key, (X509Certificate) certificate);
+    }
+
+    private InputStream openKeystoreStream(String keyStorePath) throws IOException {
+        if (keyStorePath.startsWith("classpath:") || keyStorePath.startsWith("file:")) {
+            Resource resource = resourceLoader.getResource(keyStorePath);
+            return resource.getInputStream();
+        }
+        return Files.newInputStream(Paths.get(keyStorePath));
     }
 
 }

@@ -206,7 +206,10 @@ public class WebSecurityConfig {
                 PathPatternRequestMatcher.pathPattern( "/actuator/recyclable")
             )
             .permitAll()
-            .requestMatchers(PathPatternRequestMatcher.pathPattern( "/saml/metadata"))
+            .requestMatchers(
+                PathPatternRequestMatcher.pathPattern("/saml/metadata"),
+                PathPatternRequestMatcher.pathPattern("/saml/metadata/**")
+            )
             .permitAll()
             .requestMatchers(
                 PathPatternRequestMatcher.pathPattern( "/login"),

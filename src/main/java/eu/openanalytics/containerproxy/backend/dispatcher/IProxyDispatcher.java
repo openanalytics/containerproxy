@@ -23,12 +23,14 @@ package eu.openanalytics.containerproxy.backend.dispatcher;
 import eu.openanalytics.containerproxy.ContainerProxyException;
 import eu.openanalytics.containerproxy.ProxyFailedToStartException;
 import eu.openanalytics.containerproxy.model.runtime.Proxy;
+import eu.openanalytics.containerproxy.model.runtime.ProxyResources;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStartupLog;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStopReason;
 import eu.openanalytics.containerproxy.model.spec.ProxySpec;
 import org.springframework.security.core.Authentication;
 
 import java.util.Collection;
+import java.util.Optional;
 
 public interface IProxyDispatcher {
 
@@ -55,5 +57,13 @@ public interface IProxyDispatcher {
     boolean isProxyHealthy(Proxy proxy);
 
     boolean isProxyHealthySupported();
+
+    default ProxyStopReason getCrashReason(Proxy proxy) {
+        return ProxyStopReason.Crashed;
+    }
+
+    default Optional<ProxyResources> getProxyResources(Proxy proxy) {
+        return Optional.empty();
+    }
 
 }

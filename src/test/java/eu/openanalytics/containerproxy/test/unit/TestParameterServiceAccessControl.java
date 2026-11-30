@@ -23,6 +23,8 @@ package eu.openanalytics.containerproxy.test.unit;
 import eu.openanalytics.containerproxy.ContainerProxyApplication;
 import eu.openanalytics.containerproxy.auth.IAuthenticationBackend;
 import eu.openanalytics.containerproxy.model.runtime.AllowedParametersForUser;
+import eu.openanalytics.containerproxy.model.runtime.ParameterNames;
+import eu.openanalytics.containerproxy.model.runtime.ParameterValues;
 import eu.openanalytics.containerproxy.model.spec.ProxySpec;
 import eu.openanalytics.containerproxy.service.AccessControlEvaluationService;
 import eu.openanalytics.containerproxy.service.InvalidParametersException;
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.Environment;
+import org.springframework.data.util.Pair;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
@@ -50,7 +53,9 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -82,7 +87,98 @@ public class TestParameterServiceAccessControl {
         SpecExpressionResolver specExpressionResolver = new SpecExpressionResolver(new GenericApplicationContext());
         AccessControlEvaluationService accessControlEvaluationService = new AccessControlEvaluationService(authBackend, userService, specExpressionResolver, environment);
 
-        parametersService = new ParametersService(proxySpecProvider, accessControlEvaluationService, objectMapper);
+        parametersService = new ParametersService(proxySpecProvider, accessControlEvaluationService, objectMapper, specExpressionResolver);
+    }
+
+    private Authentication authWithGroups(String... groups) {
+        Authentication auth = mock(Authentication.class);
+        when(auth.getName()).thenReturn("thomas");
+        List<SimpleGrantedAuthority> authorities = Arrays.stream(groups).map(g -> new SimpleGrantedAuthority("ROLE_" + g)).toList();
+        when(auth.getAuthorities()).thenReturn((Collection) authorities);
+        return auth;
+    }
+
+    @Test
+    public void testValuesExpression() throws InvalidParametersException {
+        ProxySpec spec = proxySpecProvider.getSpec("values-expression");
+        Authentication auth = authWithGroups("PROJECT_ALPHA", "OTHER", "PROJECT_BETA");
+
+        AllowedParametersForUser allowed = parametersService.calculateAllowedParametersForUser(auth, spec, null);
+
+        Assertions.assertEquals(Arrays.asList("alpha", "beta"), allowed.getValues().get("project"));
+        Assertions.assertEquals(List.of("Small"), allowed.getValues().get("size"));
+        Assertions.assertEquals(2, allowed.getAllowedCombinations().size());
+
+        Assertions.assertTrue(parametersService.parseAndValidateRequest(auth, spec, Map.of("project", "beta", "size", "Small")).isPresent());
+
+        Assertions.assertThrows(InvalidParametersException.class,
+            () -> parametersService.parseAndValidateRequest(auth, spec, Map.of("project", "gamma", "size", "Small")),
+            "Provided parameter values are not allowed");
+        Assertions.assertThrows(InvalidParametersException.class,
+            () -> parametersService.parseAndValidateRequest(auth, spec, Map.of("project", "beta", "size", "Large")),
+            "Provided parameter values are not allowed");
+    }
+
+    @Test
+    public void testValuesExpressionWithAccessControl() throws InvalidParametersException {
+        ProxySpec spec = proxySpecProvider.getSpec("values-expression");
+        Authentication auth = authWithGroups("PROJECT_ALPHA", "PROJECT_BETA");
+        when(userService.isMember(auth, "large")).thenReturn(true);
+
+        AllowedParametersForUser allowed = parametersService.calculateAllowedParametersForUser(auth, spec, null);
+
+        Assertions.assertEquals(Arrays.asList("Small", "Large"), allowed.getValues().get("size"));
+        Assertions.assertEquals(4, allowed.getAllowedCombinations().size());
+        Assertions.assertTrue(parametersService.parseAndValidateRequest(auth, spec, Map.of("project", "beta", "size", "Large")).isPresent());
+    }
+
+    @Test
+    public void testValuesExpressionWithoutValues() {
+        ProxySpec spec = proxySpecProvider.getSpec("values-expression");
+        Authentication auth = authWithGroups("OTHER");
+
+        AllowedParametersForUser allowed = parametersService.calculateAllowedParametersForUser(auth, spec, null);
+
+        Assertions.assertEquals(0, allowed.getAllowedCombinations().size());
+        Assertions.assertThrows(InvalidParametersException.class,
+            () -> parametersService.parseAndValidateRequest(auth, spec, Map.of("project", "alpha", "size", "Small")),
+            "Provided parameter values are not allowed");
+        Assertions.assertThrows(InvalidParametersException.class,
+            () -> parametersService.parseAndValidateRequest(auth, spec, null),
+            "No parameters provided, but proxy spec expects parameters");
+    }
+
+    @Test
+    public void testAutoSelectSingleChoice() throws InvalidParametersException {
+        ProxySpec spec = proxySpecProvider.getSpec("values-expression");
+        Authentication auth = authWithGroups("PROJECT_ALPHA");
+
+        for (Map<String, String> provided : Arrays.asList(null, Map.<String, String>of())) {
+            Optional<Pair<ParameterNames, ParameterValues>> res = parametersService.parseAndValidateRequest(auth, spec, provided);
+            Assertions.assertTrue(res.isPresent());
+            Assertions.assertEquals(Map.of("project", "alpha", "size", "s"), res.get().getSecond().getBackendValues());
+        }
+    }
+
+    @Test
+    public void testAutoSelectSeveralChoices() {
+        ProxySpec spec = proxySpecProvider.getSpec("values-expression");
+        Authentication auth = authWithGroups("PROJECT_ALPHA", "PROJECT_BETA");
+
+        Assertions.assertThrows(InvalidParametersException.class,
+            () -> parametersService.parseAndValidateRequest(auth, spec, null),
+            "No parameters provided, but proxy spec expects parameters");
+    }
+
+    @Test
+    public void testAutoSelectDisabled() {
+        ProxySpec spec = proxySpecProvider.getSpec("auto-select-disabled");
+        Authentication auth = authWithGroups("PROJECT_ALPHA");
+
+        Assertions.assertEquals(1, parametersService.calculateAllowedParametersForUser(auth, spec, null).getAllowedCombinations().size());
+        Assertions.assertThrows(InvalidParametersException.class,
+            () -> parametersService.parseAndValidateRequest(auth, spec, null),
+            "No parameters provided, but proxy spec expects parameters");
     }
 
     @Test

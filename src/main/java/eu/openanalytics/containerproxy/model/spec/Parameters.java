@@ -20,6 +20,8 @@
  */
 package eu.openanalytics.containerproxy.model.spec;
 
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +31,7 @@ public class Parameters {
     private List<ParameterDefinition> definitions;
     private List<ValueSet> valueSets;
     private String template;
+    private boolean autoSelectSingleChoice = false;
 
     public List<ParameterDefinition> getDefinitions() {
         return definitions;
@@ -58,15 +61,44 @@ public class Parameters {
         this.template = template;
     }
 
+    public boolean isAutoSelectSingleChoice() {
+        return autoSelectSingleChoice;
+    }
+
+    public void setAutoSelectSingleChoice(boolean autoSelectSingleChoice) {
+        this.autoSelectSingleChoice = autoSelectSingleChoice;
+    }
+
     public static class ValueSet {
 
         private AccessControl accessControl;
-        private Map<String, List<String>> values;
+        private Map<String, List<String>> values = new HashMap<>();
+        private Map<String, String> valuesExpression = new HashMap<>();
 
         private String name = null;
 
         public void setValues(Map<String, List<String>> values) {
             this.values = values;
+        }
+
+        public Map<String, String> getValuesExpression() {
+            return valuesExpression;
+        }
+
+        public void setValuesExpression(Map<String, String> valuesExpression) {
+            this.valuesExpression = valuesExpression;
+        }
+
+        public boolean hasValuesExpression() {
+            return !valuesExpression.isEmpty();
+        }
+
+        public boolean hasValuesExpression(String parameterId) {
+            return valuesExpression.containsKey(parameterId);
+        }
+
+        public boolean hasStaticValues(String parameterId) {
+            return values.containsKey(parameterId) && !values.get(parameterId).isEmpty();
         }
 
         public AccessControl getAccessControl() {
@@ -78,15 +110,32 @@ public class Parameters {
         }
 
         public boolean containsParameter(String parameterId) {
-            return values.containsKey(parameterId) && !values.get(parameterId).isEmpty();
+            return hasStaticValues(parameterId) || hasValuesExpression(parameterId);
         }
 
+        /**
+         * Returns the static values of the parameter, null when the values are given by an expression that is not yet resolved.
+         */
         public List<String> getParameterValues(String parameterId) {
             return values.get(parameterId);
         }
 
         public Set<String> getParameterIds() {
-            return values.keySet();
+            Set<String> ids = new LinkedHashSet<>(values.keySet());
+            ids.addAll(valuesExpression.keySet());
+            return ids;
+        }
+
+        /**
+         * Creates a copy of this value set where the expressions are replaced by the given values.
+         */
+        public ValueSet withResolvedValues(Map<String, List<String>> resolvedValues) {
+            ValueSet result = new ValueSet();
+            result.accessControl = accessControl;
+            result.name = name;
+            result.values = new HashMap<>(values);
+            result.values.putAll(resolvedValues);
+            return result;
         }
 
         public String getName() {

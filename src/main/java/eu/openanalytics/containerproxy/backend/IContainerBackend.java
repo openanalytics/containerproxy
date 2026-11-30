@@ -25,8 +25,10 @@ import eu.openanalytics.containerproxy.ProxyFailedToStartException;
 import eu.openanalytics.containerproxy.model.runtime.Container;
 import eu.openanalytics.containerproxy.model.runtime.ExistingContainerInfo;
 import eu.openanalytics.containerproxy.model.runtime.Proxy;
+import eu.openanalytics.containerproxy.model.runtime.ProxyResources;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStartupLog;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStatus;
+import eu.openanalytics.containerproxy.model.runtime.ProxyStopReason;
 import eu.openanalytics.containerproxy.model.spec.ProxySpec;
 import org.springframework.security.core.Authentication;
 
@@ -35,6 +37,7 @@ import java.net.URI;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 
 public interface IContainerBackend {
@@ -138,5 +141,23 @@ public interface IContainerBackend {
      * @return whether the proxy is healthy
      */
     boolean isProxyHealthy(Proxy proxy);
+
+    /**
+     * Gives the reason why an unhealthy proxy stopped working.
+     * Must be called before the proxy is stopped, since stopping removes its containers.
+     * @param proxy the unhealthy proxy
+     * @return the stop reason, {@link ProxyStopReason#Crashed} when no more specific reason is known
+     */
+    default ProxyStopReason getCrashReason(Proxy proxy) {
+        return ProxyStopReason.Crashed;
+    }
+
+    /**
+     * @param proxy the proxy to get the resource usage of
+     * @return the current resource usage, or empty if not supported by this backend or its configuration
+     */
+    default Optional<ProxyResources> getProxyResources(Proxy proxy) {
+        return Optional.empty();
+    }
 
 }

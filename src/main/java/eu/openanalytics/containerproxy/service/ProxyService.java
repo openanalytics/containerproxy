@@ -34,6 +34,7 @@ import eu.openanalytics.containerproxy.event.ProxyStartFailedEvent;
 import eu.openanalytics.containerproxy.event.ProxyStopEvent;
 import eu.openanalytics.containerproxy.model.runtime.Container;
 import eu.openanalytics.containerproxy.model.runtime.Proxy;
+import eu.openanalytics.containerproxy.model.runtime.ProxyResources;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStartupLog;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStatus;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStopReason;
@@ -69,6 +70,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -486,6 +488,14 @@ public class ProxyService {
             slog.info(proxy, String.format("Proxy failed: HTTP connection attempt returned exception: %s", e.getMessage()));
             return false;
         }
+    }
+
+    public ProxyStopReason getCrashReason(Proxy proxy) {
+        return proxyDispatcherService.getDispatcher(proxy.getSpecId()).getCrashReason(proxy);
+    }
+
+    public Optional<ProxyResources> getProxyResources(Proxy proxy) {
+        return proxyDispatcherService.getDispatcher(proxy.getSpecId()).getProxyResources(proxy);
     }
 
     private Pair<ProxySpec, Proxy> prepareProxyForStart(Authentication user, Proxy proxy, ProxySpec spec) {

@@ -21,10 +21,12 @@
 package eu.openanalytics.containerproxy.api;
 
 import com.fasterxml.jackson.annotation.JsonView;
+import eu.openanalytics.containerproxy.ContainerProxyException;
 import eu.openanalytics.containerproxy.api.dto.ApiResponse;
 import eu.openanalytics.containerproxy.api.dto.SwaggerDto;
 import eu.openanalytics.containerproxy.model.Views;
 import eu.openanalytics.containerproxy.model.runtime.Proxy;
+import eu.openanalytics.containerproxy.model.runtime.ProxyResources;
 import eu.openanalytics.containerproxy.model.runtime.runtimevalues.PublicPathKey;
 import eu.openanalytics.containerproxy.model.runtime.runtimevalues.RuntimeValue;
 import eu.openanalytics.containerproxy.model.spec.ProxySpec;
@@ -48,6 +50,7 @@ import jakarta.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 
@@ -207,6 +210,58 @@ public class ProxyController extends BaseController {
             return ApiResponse.failForbidden();
         }
         return ApiResponse.success(proxy);
+    }
+
+    @Operation(summary = "Get the current resource usage of an active proxy. Supported by the Docker backend when `proxy.docker.cgroup-root` is set.",
+        tags = "ContainerProxy")
+    @ApiResponses(value = {
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "Memory usage in bytes of each container, and of its parent cgroup when the container spec sets `docker-cgroup-parent`. `max` is null when unlimited.",
+            content = {
+                @Content(
+                    mediaType = "application/json",
+                    examples = {
+                        @ExampleObject(value = "{\"status\": \"success\", \"data\": {\"containers\": [{\"index\": 0, \"memory\": {\"used\": 104857600, \"max\": 1073741824}, " +
+                            "\"group\": {\"memory\": {\"used\": 524288000, \"max\": 4294967296}}}]}}")
+                    }
+                )
+            }),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "400",
+            description = "Resource usage not supported by the backend or its configuration.",
+            content = {
+                @Content(
+                    mediaType = "application/json",
+                    examples = {@ExampleObject(value = "{\"status\": \"fail\", \"data\": \"resources not supported\"}")}
+                )
+            }),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "403",
+            description = "Proxy not found or no permission to access this proxy.",
+            content = {
+                @Content(
+                    mediaType = "application/json",
+                    examples = {@ExampleObject(value = "{\"status\": \"fail\", \"data\": \"forbidden\"}")}
+                )
+            }),
+    })
+    @RequestMapping(value = "/api/proxy/{proxyId}/resources", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<ProxyResources>> getProxyResources(@PathVariable String proxyId) {
+        Proxy proxy = proxyService.getUserProxy(proxyId);
+        if (proxy == null) {
+            return ApiResponse.failForbidden();
+        }
+        Optional<ProxyResources> resources;
+        try {
+            resources = proxyService.getProxyResources(proxy);
+        } catch (ContainerProxyException e) {
+            return ApiResponse.error("failed to read resources");
+        }
+        if (resources.isEmpty()) {
+            return ApiResponse.fail("resources not supported");
+        }
+        return ApiResponse.success(resources.get());
     }
 
     @Operation(summary = "Create and start a proxy using the given spec id.", tags = "ContainerProxy")

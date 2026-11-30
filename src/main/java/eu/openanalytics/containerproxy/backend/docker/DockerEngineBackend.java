@@ -141,6 +141,7 @@ public class DockerEngineBackend extends AbstractDockerBackend {
             spec.getVolumes().ifPresent(hostConfigBuilder::binds);
             hostConfigBuilder.privileged(isPrivileged() || spec.isPrivileged());
             spec.getDockerIpc().ifPresent(hostConfigBuilder::ipcMode);
+            spec.getDockerCgroupParent().ifPresent(hostConfigBuilder::cgroupParent);
 
             List<HostConfig.DeviceRequest> deviceRequests = new ArrayList<>();
             for (DockerDeviceRequest deviceRequest : spec.getDockerDeviceRequests()) {

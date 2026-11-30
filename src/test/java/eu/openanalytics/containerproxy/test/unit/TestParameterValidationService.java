@@ -68,6 +68,8 @@ public class TestParameterValidationService {
         test("classpath:application-parameters-validation-5.yaml", "Configuration error: error in parameters of spec 'big-parameters', error: value set 1 is missing values for parameter with id 'parameter1'");
         test("classpath:application-parameters-validation-6.yaml", "Configuration error: error in parameters of spec 'big-parameters', error: value set 0 contains some duplicate values for parameter parameter1");
         test("classpath:application-parameters-validation-7.yaml", "Configuration error: error in parameters of spec 'big-parameters', error: value set 0 contains values for more parameters than there are defined");
+        test("classpath:application-parameters-validation-11.yaml", "Configuration error: error in parameters of spec 'big-parameters', error: value set 0 contains both values and values-expression for parameter parameter1");
+        test("classpath:application-parameters-validation-12.yaml", "Configuration error: error in parameters of spec 'big-parameters', error: value set 0 contains a blank values-expression for parameter parameter1");
     }
 
     @Test

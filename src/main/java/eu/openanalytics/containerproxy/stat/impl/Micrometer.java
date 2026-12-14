@@ -33,7 +33,6 @@ import eu.openanalytics.containerproxy.event.UserLogoutEvent;
 import eu.openanalytics.containerproxy.model.runtime.Proxy;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStartupLog;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStatus;
-import eu.openanalytics.containerproxy.model.runtime.ProxyStopReason;
 import eu.openanalytics.containerproxy.model.runtime.runtimevalues.BackendContainerName;
 import eu.openanalytics.containerproxy.model.runtime.runtimevalues.BackendContainerNameKey;
 import eu.openanalytics.containerproxy.model.spec.ContainerSpec;
@@ -265,7 +264,7 @@ public class Micrometer implements IStatCollector {
             recentProxies.put(event.getProxyId(), event.getProxyId());
             // must run on each instance (gauge is registered on every instance)
             Integer value = PROXY_STATUS_TO_INTEGER.get(ProxyStatus.Stopped);
-            if (event.getProxyStopReason().equals(ProxyStopReason.Crashed)) {
+            if (event.getProxyStopReason().isCrash()) {
                 value = PROXY_STATUS_CRASHED_TO_INTEGER;
             }
             String resourceId;
@@ -300,7 +299,7 @@ public class Micrometer implements IStatCollector {
             if (event.getUsageTime() != null) {
                 registry.timer("usageTime", "spec.id", event.getSpecId()).record(event.getUsageTime());
             }
-            if (event.getProxyStopReason() == ProxyStopReason.Crashed) {
+            if (event.getProxyStopReason().isCrash()) {
                 registry.counter("appCrashes", "spec.id", event.getSpecId()).increment();
             }
         } catch (Exception e) {

@@ -27,6 +27,8 @@ import eu.openanalytics.containerproxy.model.spec.ParameterDefinition;
 import eu.openanalytics.containerproxy.model.spec.Parameters;
 import eu.openanalytics.containerproxy.model.spec.ProxySpec;
 import eu.openanalytics.containerproxy.spec.IProxySpecProvider;
+import eu.openanalytics.containerproxy.spec.expression.SpecExpressionContext;
+import eu.openanalytics.containerproxy.spec.expression.SpecExpressionResolver;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.util.Pair;
 import org.springframework.security.core.Authentication;
@@ -52,10 +54,12 @@ public class ParametersService {
     private static final Pattern PARAMETER_ID_PATTERN = Pattern.compile("[a-zA-Z\\d_-]*");
     private final IProxySpecProvider baseSpecProvider;
     private final AccessControlEvaluationService accessControlEvaluationService;
+    private final SpecExpressionResolver specExpressionResolver;
 
-    public ParametersService(IProxySpecProvider baseSpecProvider, AccessControlEvaluationService accessControlEvaluationService, ObjectMapper objectMapper) {
+    public ParametersService(IProxySpecProvider baseSpecProvider, AccessControlEvaluationService accessControlEvaluationService, ObjectMapper objectMapper, SpecExpressionResolver specExpressionResolver) {
         this.baseSpecProvider = baseSpecProvider;
         this.accessControlEvaluationService = accessControlEvaluationService;
+        this.specExpressionResolver = specExpressionResolver;
     }
 
     @PostConstruct
@@ -113,6 +117,15 @@ public class ParametersService {
                 if (!valueSet.containsParameter(parameterId)) {
                     throw new IllegalStateException(String.format("Configuration error: error in parameters of spec '%s', error: value set %s is missing values for parameter with id '%s'", spec.getId(), valueSetIdx, parameterId));
                 }
+                if (valueSet.hasValuesExpression(parameterId)) {
+                    if (valueSet.hasStaticValues(parameterId)) {
+                        throw new IllegalStateException(String.format("Configuration error: error in parameters of spec '%s', error: value set %s contains both values and values-expression for parameter %s", spec.getId(), valueSetIdx, parameterId));
+                    }
+                    if (StringUtils.isBlank(valueSet.getValuesExpression().get(parameterId))) {
+                        throw new IllegalStateException(String.format("Configuration error: error in parameters of spec '%s', error: value set %s contains a blank values-expression for parameter %s", spec.getId(), valueSetIdx, parameterId));
+                    }
+                    continue;
+                }
                 List<String> values = valueSet.getParameterValues(parameterId);
                 Set<String> valuesAsSet = new HashSet<>(valueSet.getParameterValues(parameterId));
                 if (values.size() != valuesAsSet.size()) {
@@ -130,7 +143,9 @@ public class ParametersService {
             for (ParameterDefinition definition : spec.getParameters().getDefinitions()) {
                 boolean defaultValueExists = false;
                 for (Parameters.ValueSet valueSet : spec.getParameters().getValueSets()) {
-                    if (valueSet.getParameterValues(definition.getId()).contains(definition.getDefaultValue())) {
+                    // values of an expression are only known at runtime, they may contain the default value
+                    if (valueSet.hasValuesExpression(definition.getId())
+                        || valueSet.getParameterValues(definition.getId()).contains(definition.getDefaultValue())) {
                         defaultValueExists = true;
                         break;
                     }
@@ -161,6 +176,10 @@ public class ParametersService {
             return Optional.empty();
         }
 
+        if ((providedParameters == null || providedParameters.isEmpty()) && parameters.isAutoSelectSingleChoice()) {
+            providedParameters = getSingleChoice(auth, spec).orElse(providedParameters);
+        }
+
         if (providedParameters == null) {
             throw new InvalidParametersException("No parameters provided, but proxy spec expects parameters");
         }
@@ -178,10 +197,7 @@ public class ParametersService {
         }
 
         // check if the combination of values is allowed
-        for (Parameters.ValueSet valueSet : parameters.getValueSets()) {
-            if (!accessControlEvaluationService.checkAccess(auth, spec, valueSet.getAccessControl())) {
-                continue;
-            }
+        for (Parameters.ValueSet valueSet : getAllowedValueSets(auth, spec)) {
             Optional<Pair<ParameterNames, ParameterValues>> res = convertParametersIfAllowed(parameters.getDefinitions(), valueSet, providedParameters);
             if (res.isPresent()) {
                 return res; // parameters are allowed, return the converted values
@@ -189,6 +205,58 @@ public class ParametersService {
         }
 
         throw new InvalidParametersException("Provided parameter values are not allowed");
+    }
+
+    /**
+     * Returns the only combination of values (using human friendly names) the user can choose, if there is exactly one.
+     */
+    private Optional<Map<String, String>> getSingleChoice(Authentication auth, ProxySpec spec) {
+        AllowedParametersForUser allowed = calculateAllowedParametersForUser(auth, spec, null);
+        if (allowed.getAllowedCombinations().size() != 1) {
+            return Optional.empty();
+        }
+        List<Integer> combination = allowed.getAllowedCombinations().iterator().next();
+        List<String> parameterIds = spec.getParameters().getIds();
+        Map<String, String> result = new HashMap<>();
+        for (int i = 0; i < parameterIds.size(); i++) {
+            String parameterId = parameterIds.get(i);
+            // indexes of allowed combinations are 1-based, 0 means "no value"
+            result.put(parameterId, allowed.getValues().get(parameterId).get(combination.get(i) - 1));
+        }
+        return Optional.of(result);
+    }
+
+    /**
+     * Returns the value sets the user has access to, with the values-expressions resolved for this user.
+     */
+    private List<Parameters.ValueSet> getAllowedValueSets(Authentication auth, ProxySpec spec) {
+        return spec.getParameters().getValueSets().stream()
+            .filter(v -> accessControlEvaluationService.checkAccess(auth, spec, v.getAccessControl()))
+            .map(v -> resolveValueSet(auth, spec, v))
+            .toList();
+    }
+
+    private Parameters.ValueSet resolveValueSet(Authentication auth, ProxySpec spec, Parameters.ValueSet valueSet) {
+        if (!valueSet.hasValuesExpression()) {
+            return valueSet;
+        }
+        SpecExpressionContext.SpecExpressionContextBuilder contextBuilder = SpecExpressionContext.create()
+            .addServerName()
+            .extend(spec);
+        if (auth != null) {
+            contextBuilder.extend(auth, auth.getPrincipal(), auth.getCredentials());
+        }
+        SpecExpressionContext context = contextBuilder.build();
+
+        Map<String, List<String>> resolvedValues = new HashMap<>();
+        for (Map.Entry<String, String> entry : valueSet.getValuesExpression().entrySet()) {
+            List<String> values = specExpressionResolver.evaluateToList(List.of(entry.getValue()), context).stream()
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .toList();
+            resolvedValues.put(entry.getKey(), values);
+        }
+        return valueSet.withResolvedValues(resolvedValues);
     }
 
     /**
@@ -255,9 +323,7 @@ public class ParametersService {
         List<String> parameterIds = parameters.getIds();
 
         // 1. check which ValueSets are allowed for this user
-        List<Parameters.ValueSet> allowedValueSets = parameters.getValueSets().stream()
-            .filter(v -> accessControlEvaluationService.checkAccess(auth, proxySpec, v.getAccessControl()))
-            .toList();
+        List<Parameters.ValueSet> allowedValueSets = getAllowedValueSets(auth, proxySpec);
 
         // 2. compute a unique (per parameter id) index for every value
         // mapping of parameter id to a mapping of an allowed value and its index

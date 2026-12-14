@@ -262,7 +262,7 @@ public class ProxySharingScaler implements AutoCloseable {
             return;
         }
 
-        if (seatReleasedEvent.getProxyStopReason() == ProxyStopReason.Crashed) {
+        if (seatReleasedEvent.getProxyStopReason() != null && seatReleasedEvent.getProxyStopReason().isCrash()) {
             // proxy crashed -> mark delegateProxy as ToRemove
             // this delegateProxy will be (completely) removed by the cleanup function, not by scale-down
             log(delegateProxy, "DelegateProxy crashed, marking for removal");

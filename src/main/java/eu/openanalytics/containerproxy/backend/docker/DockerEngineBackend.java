@@ -21,12 +21,15 @@
 package eu.openanalytics.containerproxy.backend.docker;
 
 import eu.openanalytics.containerproxy.ContainerFailedToStartException;
+import eu.openanalytics.containerproxy.ContainerProxyException;
 import eu.openanalytics.containerproxy.event.NewProxyEvent;
 import eu.openanalytics.containerproxy.model.runtime.Container;
 import eu.openanalytics.containerproxy.model.runtime.ExistingContainerInfo;
 import eu.openanalytics.containerproxy.model.runtime.PortMappings;
 import eu.openanalytics.containerproxy.model.runtime.Proxy;
+import eu.openanalytics.containerproxy.model.runtime.ProxyResources;
 import eu.openanalytics.containerproxy.model.runtime.ProxyStartupLog;
+import eu.openanalytics.containerproxy.model.runtime.ProxyStopReason;
 import eu.openanalytics.containerproxy.model.runtime.runtimevalues.BackendContainerName;
 import eu.openanalytics.containerproxy.model.runtime.runtimevalues.BackendContainerNameKey;
 import eu.openanalytics.containerproxy.model.runtime.runtimevalues.ContainerImageKey;
@@ -50,6 +53,7 @@ import org.mandas.docker.client.messages.ContainerCreation;
 import org.mandas.docker.client.messages.ContainerInfo;
 import org.mandas.docker.client.messages.ContainerState;
 import org.mandas.docker.client.messages.HostConfig;
+import org.mandas.docker.client.messages.Info;
 import org.mandas.docker.client.messages.LogConfig;
 import org.mandas.docker.client.messages.PortBinding;
 import org.mandas.docker.client.messages.RegistryAuth;
@@ -62,11 +66,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URI;
 import java.nio.channels.ClosedChannelException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
@@ -78,10 +84,13 @@ public class DockerEngineBackend extends AbstractDockerBackend {
     private static final String PROPERTY_LOKI_URL = "loki-url";
     private static final String PROPERTY_TARGET_BIND_IP = "target-bind-ip";
     private static final String DEFAULT_TARGET_BIND_IP = "127.0.0.1";
+    private static final String PROPERTY_CGROUP_ROOT = "cgroup-root";
 
     private ImagePullPolicy imagePullPolicy;
     private String lokiUrl;
     private String nonInternalTargetBindIp;
+    private CgroupMemoryReader cgroupMemoryReader;
+    private volatile Info dockerInfo;
 
     @PostConstruct
     public void initialize() {
@@ -89,6 +98,10 @@ public class DockerEngineBackend extends AbstractDockerBackend {
         imagePullPolicy = environment.getProperty(getPropertyPrefix() + PROPERTY_IMG_PULL_POLICY, ImagePullPolicy.class, ImagePullPolicy.IfNotPresent);
         lokiUrl = environment.getProperty(getPropertyPrefix() + PROPERTY_LOKI_URL);
         nonInternalTargetBindIp = environment.getProperty(getPropertyPrefix() + PROPERTY_TARGET_BIND_IP, DEFAULT_TARGET_BIND_IP);
+        String cgroupRoot = getProperty(PROPERTY_CGROUP_ROOT);
+        if (cgroupRoot != null) {
+            cgroupMemoryReader = new CgroupMemoryReader(Path.of(cgroupRoot));
+        }
     }
 
     @Override
@@ -141,6 +154,7 @@ public class DockerEngineBackend extends AbstractDockerBackend {
             spec.getVolumes().ifPresent(hostConfigBuilder::binds);
             hostConfigBuilder.privileged(isPrivileged() || spec.isPrivileged());
             spec.getDockerIpc().ifPresent(hostConfigBuilder::ipcMode);
+            spec.getDockerCgroupParent().ifPresent(hostConfigBuilder::cgroupParent);
 
             List<HostConfig.DeviceRequest> deviceRequests = new ArrayList<>();
             for (DockerDeviceRequest deviceRequest : spec.getDockerDeviceRequests()) {
@@ -334,6 +348,63 @@ public class DockerEngineBackend extends AbstractDockerBackend {
             }
         }
         return true;
+    }
+
+    @Override
+    public ProxyStopReason getCrashReason(Proxy proxy) {
+        for (Container container : proxy.getContainers()) {
+            try {
+                ContainerState state = dockerClient.inspectContainer(container.getId()).state();
+                if (Boolean.TRUE.equals(state.oomKilled())) {
+                    return ProxyStopReason.OutOfMemory;
+                }
+            } catch (DockerException e) {
+                slog.warn(proxy, "Failed to inspect container to find the crash reason: " + e.getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return ProxyStopReason.Crashed;
+    }
+
+    @Override
+    public Optional<ProxyResources> getProxyResources(Proxy proxy) {
+        if (cgroupMemoryReader == null) {
+            return Optional.empty();
+        }
+        try {
+            Info info = getDockerInfo();
+            if (!"2".equals(info.cgroupVersion()) || !CgroupMemoryReader.isSupportedDriver(info.cgroupDriver())) {
+                return Optional.empty();
+            }
+            List<ProxyResources.ContainerResources> containers = new ArrayList<>();
+            for (Container container : proxy.getContainers()) {
+                ContainerInfo containerInfo = dockerClient.inspectContainer(container.getId());
+                String cgroupParent = containerInfo.hostConfig() == null ? null : containerInfo.hostConfig().cgroupParent();
+                String cgroupPath = CgroupMemoryReader.containerCgroupPath(info.cgroupDriver(), cgroupParent, containerInfo.id());
+                ProxyResources.GroupResources group = null;
+                // without an explicit parent, the parent is the daemon-wide cgroup: exposing it would leak host usage
+                String parentPath = CgroupMemoryReader.parentPath(cgroupPath);
+                if (cgroupParent != null && !cgroupParent.isBlank() && parentPath != null) {
+                    group = new ProxyResources.GroupResources(cgroupMemoryReader.readMemory(parentPath));
+                }
+                containers.add(new ProxyResources.ContainerResources(container.getIndex(), cgroupMemoryReader.readMemory(cgroupPath), group));
+            }
+            return Optional.of(new ProxyResources(containers));
+        } catch (DockerException | IOException e) {
+            throw new ContainerProxyException("Failed to read the resources of the proxy", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ContainerProxyException("Interrupted while reading the resources of the proxy", e);
+        }
+    }
+
+    private Info getDockerInfo() throws DockerException, InterruptedException {
+        if (dockerInfo == null) {
+            dockerInfo = dockerClient.info();
+        }
+        return dockerInfo;
     }
 
     @Override

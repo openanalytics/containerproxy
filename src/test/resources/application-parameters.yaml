@@ -267,3 +267,44 @@ proxy:
             access-control:
               users:
                 - thomas
+    - id: values-expression
+      container-specs:
+        - image: "openanalytics/shinyproxy-integration-test-app"
+          cmd: [ "R", "-e", "shinyproxy::run_01_hello()" ]
+          port-mapping:
+            - name: default
+              port: 3838
+      parameters:
+        auto-select-single-choice: true
+        definitions:
+          - id: project
+          - id: size
+            value-names:
+              - value: s
+                name: "Small"
+              - value: l
+                name: "Large"
+        value-sets:
+          - values-expression:
+              project: "#{groups.?[startsWith('PROJECT_')].![substring(8).toLowerCase()]}"
+            values:
+              size: s
+          - values-expression:
+              project: "#{groups.?[startsWith('PROJECT_')].![substring(8).toLowerCase()]}"
+            values:
+              size: l
+            access-control:
+              groups: large
+    - id: auto-select-disabled
+      container-specs:
+        - image: "openanalytics/shinyproxy-integration-test-app"
+          cmd: [ "R", "-e", "shinyproxy::run_01_hello()" ]
+          port-mapping:
+            - name: default
+              port: 3838
+      parameters:
+        definitions:
+          - id: project
+        value-sets:
+          - values-expression:
+              project: "#{groups.?[startsWith('PROJECT_')].![substring(8).toLowerCase()]}"

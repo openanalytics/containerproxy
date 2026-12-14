@@ -106,6 +106,7 @@ public class ProxyMappingManager {
         if (responseExchange.getStatusCode() == StatusCodes.SERVICE_UNAVAILABLE) {
             ProxyIdAttachment proxyIdAttachment = responseExchange.getAttachment(ATTACHMENT_KEY_PROXY_ID);
             Proxy proxy = null;
+            ProxyStopReason crashReason = null;
             if (proxyIdAttachment != null) {
                 try {
                     proxy = proxyService.getProxy(proxyIdAttachment.proxyId);
@@ -116,9 +117,10 @@ public class ProxyMappingManager {
                         }
                         String proxiedTo = getProxiedToFromResponseExchange(proxy, responseExchange);
                         if (!proxyService.isProxyHealthy(proxy)) {
-                            slogger.info(proxy, String.format("Proxy unreachable/crashed, stopping it now, failed request: %s %s was proxied to: %s, status: %s",
-                                responseExchange.getRequestMethod(), originalURL, proxiedTo, responseExchange.getStatusCode()));
-                            asyncProxyService.stopProxy(proxy, true, ProxyStopReason.Crashed);
+                            crashReason = proxyService.getCrashReason(proxy);
+                            slogger.info(proxy, String.format("Proxy unreachable/crashed (reason: %s), stopping it now, failed request: %s %s was proxied to: %s, status: %s",
+                                crashReason, responseExchange.getRequestMethod(), originalURL, proxiedTo, responseExchange.getStatusCode()));
+                            asyncProxyService.stopProxy(proxy, true, crashReason);
                         } else {
                             slogger.info(proxy, String.format("Failed request: %s %s was proxied to: %s, status: %s",
                                 responseExchange.getRequestMethod(), originalURL, proxiedTo, responseExchange.getStatusCode()));
@@ -131,7 +133,10 @@ public class ProxyMappingManager {
             }
 
             String errorPage;
-            if (proxy != null && proxy.getStatus() != ProxyStatus.Stopped) {
+            if (crashReason != null && crashReason != ProxyStopReason.Crashed) {
+                // a plain crash keeps the historical body, which clients compare verbatim
+                errorPage = "{\"status\":\"fail\",\"data\":\"app_crashed\",\"reason\":\"" + crashReason.name() + "\"}";
+            } else if (proxy != null && proxy.getStatus() != ProxyStatus.Stopped) {
                 errorPage = "{\"status\":\"fail\",\"data\":\"app_crashed\"}";
             } else {
                 // in-progress request got terminated because the app has been stopped (not crashed)

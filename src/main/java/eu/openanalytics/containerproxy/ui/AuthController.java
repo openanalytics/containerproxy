@@ -56,7 +56,10 @@ public class AuthController extends BaseController {
     private ApplicationEventPublisher applicationEventPublisher;
 
     @RequestMapping(value = "/login", method = RequestMethod.GET)
-    public Object getLoginPage(@RequestParam Optional<String> error, ModelMap map) {
+    public Object getLoginPage(@RequestParam Optional<String> error,
+                               @RequestParam Optional<String> idp,
+                               HttpServletRequest request,
+                               ModelMap map) {
         prepareMap(map);
         if (error.isPresent()) {
             if (error.get().equals("expired")) {
@@ -68,8 +71,13 @@ public class AuthController extends BaseController {
 
         if (auth instanceof OpenIDAuthenticationBackend) {
             return new RedirectView(((OpenIDAuthenticationBackend) auth).getLoginRedirectURI());
-        } else if (auth instanceof SAMLAuthenticationBackend) {
-            return new RedirectView(((SAMLAuthenticationBackend) auth).getLoginRedirectURI());
+        } else if (auth instanceof SAMLAuthenticationBackend samlAuth) {
+            Optional<String> registrationId = samlAuth.resolveLoginRegistrationId(request, idp);
+            if (registrationId.isPresent()) {
+                return new RedirectView(samlAuth.getLoginRedirectURI(registrationId.get()));
+            }
+            map.put("samlProviders", samlAuth.getProviderViews());
+            return "login";
         } else {
             return "login";
         }
